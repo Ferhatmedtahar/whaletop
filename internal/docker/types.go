@@ -36,6 +36,8 @@ type Container struct {
 	Ports    []string
 	Networks []string
 	Volumes  []string
+	Dir      string
+	Files    []string
 }
 
 // Label is the short name shown on screen.
@@ -44,6 +46,17 @@ func (c Container) Label() string {
 		return c.Service
 	}
 	return c.Name
+}
+
+// Project is a docker compose project, rebuilt from its containers' labels.
+type Project struct {
+	Name  string
+	Dir   string
+	Files []string
+}
+
+func (c Container) ProjectInfo() Project {
+	return Project{Name: c.Project, Dir: c.Dir, Files: c.Files}
 }
 
 type Volume struct {

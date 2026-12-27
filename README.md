@@ -15,6 +15,8 @@ Every running container is a shipping container on Pip's ship. When something cr
 | The stripe under a container | The color of its first network |
 | Flags on the line between funnel and mast | Networks in use |
 | Barrels on the back deck | Named volumes in use |
+| The ship you're on | One docker compose project |
+| Small ships on the horizon | Your other compose projects, with a red light if something crashed there |
 | Pip | The mood of the whole ship |
 
 Pip's moods:
@@ -47,6 +49,17 @@ cd pip
 go build -o pipdock ./cmd/pipdock
 ```
 
+## Compose projects
+
+Each docker compose project gets its own ship. Containers that aren't part of a compose project sail together on a ship called `other`.
+
+- The tabs at the top list your projects. A green dot means something is running, a red dot means something crashed.
+- Press `tab` (or `[` and `]`) to sail to the next ship, or click a tab or a ship on the horizon.
+- When a container crashes on another ship, you still get a message at the bottom and that ship's light turns red.
+- `U`, `D` and `R` run `docker compose up -d`, `down` and `restart` for the whole project. Each one asks `y / n` first. `down` removes the project's containers and networks but keeps its volumes.
+
+Pip remembers a project after you take it down, so you can bring it back with `U` without leaving Pip. It finds the compose file from the labels Compose puts on every container, so it works from any folder.
+
 ## Use it
 
 ```sh
@@ -73,23 +86,27 @@ The ship needs about 64 columns and 28 rows. In a smaller pane Pip shrinks to a 
 | Key | What it does |
 | --- | --- |
 | `↑` `↓` or `j` `k` | Pick a container |
+| `tab` `[` `]` | Switch to another compose project |
 | `enter` | Open details for the picked container |
 | `r` | Restart (or start, if it's stopped) |
 | `s` | Stop or start |
 | `l` | Open the logs in `less` |
 | `x` | Open a shell inside the container |
+| `U` | `docker compose up -d` for this project |
+| `D` | `docker compose down` for this project |
+| `R` | `docker compose restart` for this project |
 | `esc` | Close details |
 | `q` | Quit |
 
 With the mouse you can hover over a container, flag, barrel or Pip to see what it is, click a container to open its details, and click Pip to say hi.
 
-Restart, stop and start always ask `y / n` first. Nothing else changes your containers.
+Every action that changes something asks `y / n` first: restart, stop, start and the three project actions. Nothing else changes your containers.
 
 ## Requirements
 
 - A terminal with 24-bit color. Most modern ones have it: iTerm2, WezTerm, kitty, Alacritty, Ghostty, Windows Terminal, GNOME Terminal and Konsole.
 - Access to the Docker Engine. Pip finds the socket the same way the docker CLI does: `DOCKER_HOST` first, then `/var/run/docker.sock`, Docker Desktop's `~/.docker/run/docker.sock`, rootless Docker and Colima.
-- The `docker` CLI and `less`, only for the logs and shell keys.
+- The `docker` CLI with the Compose plugin, only for the logs and shell keys and the project actions. `less` for the logs.
 
 If Pip says it can't reach Docker, check that `docker ps` works for your user.
 
@@ -98,6 +115,7 @@ If Pip says it can't reach Docker, check that `docker ps` works for your user.
 - **No Docker SDK.** Pip talks to the Docker Engine API directly over the socket with Go's `net/http`. It lists containers, images, volumes and networks, reads stats and recent logs, and listens to the `/events` stream so it reacts the moment something starts, dies or restarts.
 - **Pixels from text.** The scene is drawn into a small pixel buffer. Each terminal cell shows two pixels stacked on top of each other with the `▀` character: the top pixel is the text color and the bottom one is the background color.
 - **Bubble Tea** runs the screen at 15 frames a second and handles keys and mouse.
+- **Compose without parsing YAML.** Projects are grouped by the `com.docker.compose.project` label. The working folder and compose files come from the other Compose labels and are handed to `docker compose -p <project>`.
 - **Crashes vs. stops.** A container that exits with code 0 or 143, or that you stopped yourself, counts as stopped. Any other exit code counts as a crash.
 
 ```

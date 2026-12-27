@@ -13,6 +13,8 @@ const ship = [
   ["Lights on top", "green running, amber restarting, red crashed"],
   ["Flags on the line", "networks in use"],
   ["Barrels on the back deck", "named volumes"],
+  ["Each ship", "one docker compose project, with tabs to sail between them"],
+  ["Ships on the horizon", "your other projects, lit red if something crashed there"],
 ];
 ---
 
@@ -63,7 +65,7 @@ const ship = [
       <section>
         <h2>Keep it in a corner</h2>
         <pre><code>tmux split-window -h -l 64 pipdock</code></pre>
-        <p>Hover over anything to see what it is. Click a container for its ports, networks, volumes, usage and recent logs, then restart, stop, read logs or open a shell.</p>
+        <p>Hover over anything to see what it is. Click a container for its ports, networks, volumes, usage and recent logs, then restart, stop, read logs or open a shell. Press <code>U</code>, <code>D</code> or <code>R</code> to bring a whole compose project up, down or restart it. Everything that changes something asks first.</p>
       </section>
 
       <footer>MIT licensed · <a href={repo}>source</a></footer>

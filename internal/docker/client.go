@@ -2,6 +2,7 @@ package docker
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -171,6 +173,10 @@ func toContainer(r apiContainer) Container {
 		Created: time.Unix(r.Created, 0),
 		Service: r.Labels["com.docker.compose.service"],
 		Project: r.Labels["com.docker.compose.project"],
+		Dir:     r.Labels["com.docker.compose.project.working_dir"],
+	}
+	if f := r.Labels["com.docker.compose.project.config_files"]; f != "" {
+		ct.Files = strings.Split(f, ",")
 	}
 	if len(r.Names) > 0 {
 		ct.Name = strings.TrimPrefix(r.Names[0], "/")
@@ -365,4 +371,41 @@ func (c *Client) readEvents(ctx context.Context, out chan<- Event) error {
 			return ctx.Err()
 		}
 	}
+}
+
+// Compose runs a docker compose command for a whole project.
+func (c *Client) Compose(ctx context.Context, p Project, action string) error {
+	args := []string{"compose", "-p", p.Name}
+	for _, f := range p.Files {
+		args = append(args, "-f", f)
+	}
+	switch action {
+	case "up":
+		if len(p.Files) == 0 {
+			return errors.New("pip doesn't know where " + p.Name + "'s compose file is")
+		}
+		args = append(args, "up", "-d")
+	case "down", "restart":
+		args = append(args, action)
+	default:
+		return fmt.Errorf("unknown compose action %q", action)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	if p.Dir != "" {
+		if _, err := os.Stat(p.Dir); err == nil {
+			cmd.Dir = p.Dir
+		}
+	}
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Run(); err != nil {
+		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+		if last := lines[len(lines)-1]; last != "" {
+			return errors.New(last)
+		}
+		return err
+	}
+	return nil
 }

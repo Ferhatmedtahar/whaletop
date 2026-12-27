@@ -55,9 +55,16 @@ type Model struct {
 	manual  map[string]bool
 	colors  map[string]int
 	regions []region
+
+	cur      string
+	order    []string
+	projects map[string]docker.Project
 }
 
-type pending struct{ action, id, name string }
+type pending struct {
+	action, id, name, ask string
+	project               bool
+}
 
 type region struct {
 	kind, id       string
@@ -95,6 +102,9 @@ func New(ctx context.Context, src Source, opts Options) *Model {
 		manual: map[string]bool{},
 		colors: map[string]int{},
 		last:   time.Now(),
+		cur:    "\x00",
+
+		projects: map[string]docker.Project{},
 	}
 }
 
@@ -193,8 +203,8 @@ func (m *Model) find(id string) (docker.Container, bool) {
 }
 
 func (m *Model) selected() (docker.Container, bool) {
-	if m.sel >= 0 && m.sel < len(m.snap.Containers) {
-		return m.snap.Containers[m.sel], true
+	if vis := m.visible(); m.sel >= 0 && m.sel < len(vis) {
+		return vis[m.sel], true
 	}
 	return docker.Container{}, false
 }
@@ -225,8 +235,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err == nil {
 			first := !m.loaded
 			m.snap, m.loaded = msg.s, true
-			if m.sel >= len(m.snap.Containers) {
-				m.sel = max(0, len(m.snap.Containers)-1)
+			m.trackProjects()
+			if n := len(m.visible()); m.sel >= n {
+				m.sel = max(0, n-1)
 			}
 			if first {
 				return m, m.fetchStats()
@@ -268,8 +279,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) onEvent(e docker.Event) {
 	m.active = time.Now()
 	name := e.Name
+	here := true
 	if c, ok := m.find(e.ID); ok {
 		name = c.Label()
+		if c.Project != m.cur {
+			here = false
+			if c.Project != "" {
+				name = c.Project + "/" + name
+			}
+		}
 	}
 	if e.Type == "image" {
 		switch e.Action {
@@ -281,11 +299,15 @@ func (m *Model) onEvent(e docker.Event) {
 	}
 	switch e.Action {
 	case "create":
-		m.scene.Arrive(e.ID)
+		if here {
+			m.scene.Arrive(e.ID)
+		}
 	case "start":
 		delete(m.manual, e.ID)
 		m.say("▲ "+name+" started", 0)
-		m.scene.Cheer()
+		if here {
+			m.scene.Cheer()
+		}
 	case "kill", "stop":
 		if e.Action == "kill" && !m.manual[e.ID] {
 			m.manual[e.ID] = true
@@ -297,7 +319,9 @@ func (m *Model) onEvent(e docker.Event) {
 			return
 		}
 		m.say(fmt.Sprintf("✖ %s crashed (exit %d)", name, code), 2)
-		m.scene.Alarm(e.ID)
+		if here {
+			m.scene.Alarm(e.ID)
+		}
 	case "oom":
 		m.say("✖ "+name+" ran out of memory", 2)
 	case "restart":
@@ -314,6 +338,11 @@ func (m *Model) onKey(k string) (tea.Model, tea.Cmd) {
 	if m.confirm != nil {
 		p := m.confirm
 		m.confirm = nil
+		if (k == "y" || k == "enter") && p.project {
+			pr := m.projects[p.id]
+			m.say(map[string]string{"up": "starting ", "down": "taking down ", "restart": "restarting "}[p.action]+pr.Name+"…", 0)
+			return m, m.compose(pr, p.action)
+		}
 		if k == "y" || k == "enter" {
 			if c, ok := m.find(p.id); ok {
 				m.say(map[string]string{"start": "starting ", "stop": "stopping ", "restart": "restarting "}[p.action]+c.Label()+"…", 0)
@@ -322,20 +351,26 @@ func (m *Model) onKey(k string) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	n := len(m.snap.Containers)
+	n := len(m.visible())
 	switch k {
 	case "q", "ctrl+c":
 		return m, tea.Quit
 	case "esc":
 		m.panel = ""
-	case "down", "j", "tab":
+	case "down", "j":
 		if n > 0 {
 			m.focused, m.sel = true, (m.sel+1)%n
 		}
-	case "up", "k", "shift+tab":
+	case "up", "k":
 		if n > 0 {
 			m.focused, m.sel = true, (m.sel+n-1)%n
 		}
+	case "tab", "]", "right":
+		m.switchProject(1)
+	case "shift+tab", "[", "left":
+		m.switchProject(-1)
+	case "U", "shift+u", "D", "shift+d", "R", "shift+r":
+		m.askProject(strings.ToLower(k[len(k)-1:]))
 	case "enter":
 		if c, ok := m.selected(); ok {
 			if m.panel == c.ID {
@@ -361,7 +396,10 @@ func (m *Model) target() (docker.Container, bool) {
 
 func (m *Model) open(id string) tea.Cmd {
 	m.panel, m.logs = id, nil
-	for i, c := range m.snap.Containers {
+	if c, ok := m.find(id); ok && c.Project != m.cur {
+		m.cur = c.Project
+	}
+	for i, c := range m.visible() {
 		if c.ID == id {
 			m.sel = i
 		}
@@ -377,13 +415,13 @@ func (m *Model) action(k string, c docker.Container) tea.Cmd {
 		if !running {
 			a = "start"
 		}
-		m.confirm = &pending{a, c.ID, c.Label()}
+		m.confirm = &pending{action: a, id: c.ID, name: c.Label()}
 	case "s":
 		a := "stop"
 		if !running {
 			a = "start"
 		}
-		m.confirm = &pending{a, c.ID, c.Label()}
+		m.confirm = &pending{action: a, id: c.ID, name: c.Label()}
 	case "l", "x":
 		if m.opts.Demo {
 			m.say("logs and shell open the real docker CLI, so they're off in the demo", 1)
@@ -419,6 +457,8 @@ func (m *Model) onClick(x, y int) (tea.Model, tea.Cmd) {
 	switch r.kind {
 	case "octo":
 		m.scene.Wave()
+	case "tab", "ship":
+		m.cur, m.sel, m.panel = r.id, 0, ""
 	case "box", "row":
 		return m, m.open(r.id)
 	case "btn":
@@ -463,7 +503,7 @@ func (m *Model) sceneWidth() int {
 func (m *Model) sceneInput() scene.Input {
 	var in scene.Input
 	nets, vols := map[string]bool{}, map[string]bool{}
-	for i, c := range m.snap.Containers {
+	for i, c := range m.visible() {
 		netColor := scene.ColorFor("bridge", true)
 		if len(c.Networks) > 0 {
 			netColor = scene.ColorFor(c.Networks[0], true)
@@ -496,7 +536,111 @@ func (m *Model) sceneInput() scene.Input {
 		}
 	}
 	in.Asleep = m.asleep()
+	in.Ship = m.cur
+	for _, p := range m.order {
+		if p == m.cur {
+			continue
+		}
+		up, down := m.countsIn(p)
+		in.Others = append(in.Others, scene.Other{Name: p, Alert: down > 0, Live: up > 0})
+	}
 	return in
+}
+
+func (m *Model) visible() []docker.Container {
+	var out []docker.Container
+	for _, c := range m.snap.Containers {
+		if c.Project == m.cur {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (m *Model) trackProjects() {
+	seen := map[string]bool{}
+	for _, c := range m.snap.Containers {
+		if !seen[c.Project] {
+			seen[c.Project] = true
+			if _, ok := m.projects[c.Project]; !ok {
+				m.order = append(m.order, c.Project)
+			}
+			if c.Project != "" {
+				m.projects[c.Project] = c.ProjectInfo()
+			} else {
+				m.projects[""] = docker.Project{}
+			}
+		}
+	}
+	if _, ok := m.projects[m.cur]; !ok && len(m.order) > 0 {
+		m.cur = m.order[0]
+	}
+	if m.cur == "" && !seen[""] {
+		m.order = remove(m.order, "")
+		delete(m.projects, "")
+		if len(m.order) > 0 {
+			m.cur = m.order[0]
+		}
+	}
+}
+
+func remove(list []string, s string) []string {
+	out := list[:0]
+	for _, v := range list {
+		if v != s {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func (m *Model) switchProject(step int) {
+	n := len(m.order)
+	if n < 2 {
+		return
+	}
+	i := 0
+	for j, p := range m.order {
+		if p == m.cur {
+			i = j
+		}
+	}
+	m.cur = m.order[(i+step+n)%n]
+	m.sel, m.panel, m.hover = 0, "", nil
+}
+
+func (m *Model) askProject(action string) {
+	if m.cur == "" {
+		m.say("these containers aren't part of a compose project", 1)
+		return
+	}
+	asks := map[string]string{
+		"u": "Bring " + m.cur + " up with docker compose up -d?",
+		"d": "Take " + m.cur + " down? Its containers and networks are removed, volumes stay.",
+		"r": "Restart every container in " + m.cur + "?",
+	}
+	acts := map[string]string{"u": "up", "d": "down", "r": "restart"}
+	m.confirm = &pending{action: acts[action], id: m.cur, name: m.cur, ask: asks[action], project: true}
+}
+
+func (m *Model) compose(p docker.Project, action string) tea.Cmd {
+	if action == "down" {
+		for _, c := range m.snap.Containers {
+			if c.Project == p.Name {
+				m.manual[c.ID] = true
+			}
+		}
+	}
+	return func() tea.Msg {
+		return doneMsg{action, p.Name, m.src.Compose(m.ctx, p, action)}
+	}
+}
+
+func projectName(p string) string {
+	if p == "" {
+		return "other"
+	}
+	return p
 }
 
 func shortStatus(c docker.Container) string {

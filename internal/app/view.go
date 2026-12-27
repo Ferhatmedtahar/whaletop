@@ -40,8 +40,13 @@ func (m *Model) Render() *grid.Grid {
 	return g
 }
 
-func (m *Model) counts() (up, down int) {
+func (m *Model) counts() (up, down int) { return m.countsIn(m.cur) }
+
+func (m *Model) countsIn(project string) (up, down int) {
 	for _, c := range m.snap.Containers {
+		if c.Project != project {
+			continue
+		}
 		switch c.State {
 		case docker.Running, docker.Unhealthy, docker.Restarting:
 			up++
@@ -55,36 +60,46 @@ func (m *Model) counts() (up, down int) {
 }
 
 func (m *Model) drawHeader(g *grid.Grid) {
-	x := g.Text(1, 0, "pip", grid.Style{Fg: cCoral, Bold: true}, 0)
-	where := "docker"
-	if m.opts.Project != "" {
-		where += " · " + m.opts.Project
-	}
+	x := g.Text(1, 0, "pip", grid.Style{Fg: cCoral, Bold: true}, 0) + 2
 	if m.opts.Demo {
-		where += " · demo"
+		x = g.Text(x, 0, "demo", st(cDim), 0) + 2
 	}
-	g.Text(x+1, 0, where, st(cDim), 0)
 	up, down := m.counts()
-	parts := []struct {
-		s string
-		c grid.Color
-	}{
-		{fmt.Sprintf("%d up", up), cGreen},
-		{fmt.Sprintf("  %d crashed", down), cDim},
-		{fmt.Sprintf("  %d images", m.snap.Images), cDim},
-		{fmt.Sprintf("  %d volumes", len(m.snap.Volumes)), cDim},
-		{fmt.Sprintf("  %d networks", len(m.snap.Networks)), cDim},
+	right := fmt.Sprintf("%d up  %d crashed  %d images  %d volumes  %d networks", up, down, m.snap.Images, len(m.snap.Volumes), len(m.snap.Networks))
+	if g.W < 100 {
+		right = fmt.Sprintf("%d up  %d crashed  %d img", up, down, m.snap.Images)
 	}
+	limit := g.W - len([]rune(right)) - 3
+	for _, p := range m.order {
+		pu, pd := m.countsIn(p)
+		dot := cDim
+		switch {
+		case pd > 0:
+			dot = cRed
+		case pu > 0:
+			dot = cGreen
+		}
+		name := projectName(p)
+		if x+len(name)+4 > limit {
+			g.Text(x, 0, "…", st(cDim), 0)
+			break
+		}
+		x0 := x
+		if p == m.cur {
+			x = g.Text(x, 0, " ● "+name+" ", grid.Style{Fg: cBright, Bg: cSel, Bold: true}, 0)
+			g.Put(x0+1, 0, '●', grid.Style{Fg: dot, Bg: cSel})
+		} else {
+			g.Put(x+1, 0, '●', st(dot))
+			x = g.Text(x+3, 0, name, st(cFg), 0) + 1
+		}
+		m.regions = append(m.regions, region{"tab", p, x0, 0, x - 1, 0})
+		x++
+	}
+	x = g.W - 1 - len([]rune(right))
+	g.Text(x, 0, right, st(cDim), 0)
+	g.Text(x, 0, fmt.Sprintf("%d up", up), st(cGreen), 0)
 	if down > 0 {
-		parts[1].c = cRed
-	}
-	n := 0
-	for _, p := range parts {
-		n += len([]rune(p.s))
-	}
-	x = g.W - 1 - n
-	for _, p := range parts {
-		x = g.Text(x, 0, p.s, st(p.c), 0)
+		g.Text(x+len(fmt.Sprintf("%d up  ", up)), 0, fmt.Sprintf("%d crashed", down), st(cRed), 0)
 	}
 }
 
@@ -128,14 +143,17 @@ func stateColor(s docker.State) grid.Color {
 }
 
 func (m *Model) drawList(g *grid.Grid, top, rows int) {
-	cs := m.snap.Containers
+	cs := m.visible()
 	if !m.loaded {
 		g.Text(2, top, "looking for docker…", st(cDim), 0)
 		return
 	}
 	if len(cs) == 0 {
 		msg := "no containers yet. start one and it will drop onto the ship."
-		if m.opts.Project != "" {
+		switch {
+		case m.cur != "" && len(m.snap.Containers) > 0 || m.cur != "" && m.loaded && len(m.order) > 0:
+			msg = m.cur + " is down. press U to bring it back up."
+		case m.opts.Project != "":
 			msg = "no containers in project " + m.opts.Project + " yet."
 		}
 		g.Text(2, top, msg, st(cDim), 0)
@@ -198,7 +216,11 @@ func (m *Model) drawList(g *grid.Grid, top, rows int) {
 func (m *Model) drawFooter(g *grid.Grid) {
 	y := g.H - 1
 	if m.confirm != nil {
-		x := g.Text(1, y, strings.ToUpper(m.confirm.action[:1])+m.confirm.action[1:]+" "+m.confirm.name+"? ", grid.Style{Fg: cAmber, Bold: true}, 0)
+		ask := m.confirm.ask
+		if ask == "" {
+			ask = strings.ToUpper(m.confirm.action[:1]) + m.confirm.action[1:] + " " + m.confirm.name + "?"
+		}
+		x := g.Text(1, y, ask+" ", grid.Style{Fg: cAmber, Bold: true}, g.W-18)
 		x0 := x
 		x = g.Text(x, y, "[y] yes", grid.Style{Fg: cBright, Bg: cSel}, 0)
 		m.regions = append(m.regions, region{"btn", "yes", x0, y, x - 1, y})
@@ -212,7 +234,7 @@ func (m *Model) drawFooter(g *grid.Grid) {
 		g.Text(1, y, m.note, st(col), g.W-2)
 		return
 	}
-	keys := [][2]string{{"↑↓", "select"}, {"enter", "details"}, {"r", "restart"}, {"s", "stop/start"}, {"l", "logs"}, {"x", "shell"}, {"q", "quit"}}
+	keys := [][2]string{{"↑↓", "select"}, {"enter", "details"}, {"r", "restart"}, {"s", "stop/start"}, {"l", "logs"}, {"x", "shell"}, {"tab", "next ship"}, {"U D R", "project up/down/restart"}, {"q", "quit"}}
 	x := 1
 	for _, k := range keys {
 		if x+len(k[0])+len(k[1])+3 > g.W {
@@ -265,6 +287,12 @@ func (m *Model) drawTip(g *grid.Grid) {
 			mood = "waiting for a container"
 		}
 		lines = [][2]string{{"", mood}, {"", "click to say hi"}}
+	case "ship":
+		title, tcol = projectName(h.id), cBright
+		up, down := m.countsIn(h.id)
+		lines = [][2]string{{"running", fmt.Sprint(up)}, {"crashed", fmt.Sprint(down)}, {"", "click to sail over"}}
+	case "tab":
+		return
 	case "vol":
 		title, tcol = "volume", grid.Hex("#d6a46a")
 		lines = [][2]string{{"name", h.id}, {"used by", m.usersOf(h.id, true)}}
@@ -419,7 +447,7 @@ func (m *Model) drawMini(g *grid.Grid) {
 		dc = cRed
 	}
 	g.Text(x+2, 2, fmt.Sprintf("%d crashed", down), st(dc), 0)
-	for i, ct := range m.snap.Containers {
+	for i, ct := range m.visible() {
 		y := 7 + i
 		if y >= g.H-1 {
 			break

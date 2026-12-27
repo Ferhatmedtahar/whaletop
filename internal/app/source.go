@@ -13,4 +13,5 @@ type Source interface {
 	Stats(ctx context.Context, id string) (docker.Usage, error)
 	Logs(ctx context.Context, id string, tail int) ([]string, error)
 	Do(ctx context.Context, action, id string) error
+	Compose(ctx context.Context, p docker.Project, action string) error
 }

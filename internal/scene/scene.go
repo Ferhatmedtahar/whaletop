@@ -29,7 +29,15 @@ type Flag struct {
 	Color grid.Color
 }
 
+// Other is another compose project, drawn as a small ship far away.
+type Other struct {
+	Name        string
+	Alert, Live bool
+}
+
 type Input struct {
+	Ship     string
+	Others   []Other
 	Boxes    []Box
 	Barrels  []string
 	Flags    []Flag
@@ -70,6 +78,7 @@ type Scene struct {
 	drops  map[string]float64
 	known  map[string]bool
 	target string
+	ship   string
 	geo    geometry
 }
 
@@ -162,6 +171,11 @@ func (s *Scene) Step(dt float64, in Input, w int) {
 	s.t += dt
 	s.geo = layout(w, len(in.Boxes))
 	hx, hy := s.home()
+	if in.Ship != s.ship {
+		s.ship, s.target, s.hop = in.Ship, "", nil
+		s.known, s.drops = map[string]bool{}, map[string]float64{}
+		s.ox = -1
+	}
 	if s.ox < 0 {
 		s.ox, s.oy = hx, hy
 	}
@@ -337,6 +351,8 @@ func (s *Scene) Draw(c *pixel.Canvas, in Input) []Region {
 			c.Set(x, y, sea[i])
 		}
 	}
+
+	regs = append(regs, s.drawHorizon(c, in, t)...)
 
 	// flags line (networks) from funnel to mast
 	fx0, fy0 := g.x0+4, deckY-11+bob
@@ -659,4 +675,46 @@ func (s *Scene) DrawMini(c *pixel.Canvas, in Input) {
 		legs = 2
 	}
 	c.Sprite(octoSprite(fc, legs, s.wave > 0 && int(s.t*6)%2 == 0), 0, 0, octoPalette(m), false)
+}
+
+var farShip = []string{
+	"..w..........",
+	".ww.cc.cc.c..",
+	".wwccccccccc.",
+	"hhhhhhhhhhhhh",
+	".hhhhhhhhhhh.",
+}
+
+func (s *Scene) drawHorizon(c *pixel.Canvas, in Input, t float64) []Region {
+	g := s.geo
+	spots := []int{1, g.w - 22}
+	for x := 16; x+13 < g.x0; x += 15 {
+		spots = append(spots, x)
+	}
+	pal := pixel.Palette{'w': hex("#8d97a6"), 'c': hex("#55657a"), 'h': hex("#263650")}
+	var regs []Region
+	for i, o := range in.Others {
+		if i >= len(spots) {
+			break
+		}
+		x, y := spots[i], waterY-4
+		if math.Sin(t*0.9+float64(i)*2) > 0.5 {
+			y++
+		}
+		c.Sprite(farShip, x, y, pal, false)
+		light := hex("#4b5664")
+		switch {
+		case o.Alert:
+			if int(t*4)%2 == 0 {
+				light = hex("#ff5252")
+			} else {
+				light = hex("#5a1f24")
+			}
+		case o.Live:
+			light = hex("#7ee0a1")
+		}
+		c.Set(x+2, y-1, light)
+		regs = append(regs, Region{Kind: "ship", ID: o.Name, X0: x, Y0: y - 1, X1: x + 12, Y1: y + 4})
+	}
+	return regs
 }

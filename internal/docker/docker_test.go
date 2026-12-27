@@ -42,3 +42,24 @@ func TestSplitLogs(t *testing.T) {
 		t.Errorf("raw: got %q, want %q", got, want)
 	}
 }
+
+func TestDemoCompose(t *testing.T) {
+	d := NewDemo()
+	ctx := t.Context()
+	count := func(project string) int {
+		s, _ := d.Snapshot(ctx)
+		n := 0
+		for _, c := range s.Containers {
+			if c.Project == project && c.State == Running {
+				n++
+			}
+		}
+		return n
+	}
+	if err := d.Compose(ctx, Project{Name: "blog"}, "down"); err != nil || count("blog") != 0 {
+		t.Fatalf("down: err %v, %d running", err, count("blog"))
+	}
+	if err := d.Compose(ctx, Project{Name: "blog"}, "up"); err != nil || count("blog") != 2 {
+		t.Fatalf("up: err %v, %d running", err, count("blog"))
+	}
+}

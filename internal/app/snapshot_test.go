@@ -78,6 +78,14 @@ func TestSnapshots(t *testing.T) {
 
 	m.Update(tea.WindowSizeMsg{Width: 50, Height: 20})
 	save("mini")
+
+	m.Update(tea.WindowSizeMsg{Width: 110, Height: 36})
+	m.onKey("D")
+	save("confirm")
+	m.onKey("n")
+	m.onKey("tab")
+	step(1)
+	save("blog")
 }
 
 // Set PIP_FRAMES to a folder to write a short animation, one frame per file.
@@ -117,5 +125,7 @@ func TestFrames(t *testing.T) {
 	m.onEvent(docker.Event{Type: "container", Action: "start", ID: db.ID})
 	run(2.5)
 	m.scene.Wave()
+	run(2)
+	m.onKey("tab")
 	run(2)
 }
