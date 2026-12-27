@@ -1,6 +1,6 @@
 //go:build js && wasm
 
-// Command pipweb runs the demo inside a web page, for the project website.
+// Command web runs the demo inside a web page, for the project website.
 package main
 
 import (
@@ -10,8 +10,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Ferhatmedtahar/pip/internal/app"
-	"github.com/Ferhatmedtahar/pip/internal/docker"
+	"github.com/Ferhatmedtahar/whaletop/internal/app"
+	"github.com/Ferhatmedtahar/whaletop/internal/docker"
 )
 
 var (
@@ -96,7 +96,7 @@ func main() {
 	fn := func(f func(a []js.Value)) js.Func {
 		return js.FuncOf(func(_ js.Value, a []js.Value) any { f(a); return nil })
 	}
-	js.Global().Set("pip", js.ValueOf(map[string]any{
+	js.Global().Set("whaletop", js.ValueOf(map[string]any{
 		"size":  fn(func(a []js.Value) { update(tea.WindowSizeMsg{Width: a[0].Int(), Height: a[1].Int()}) }),
 		"key":   fn(func(a []js.Value) { update(keyMsg(a[0].String())) }),
 		"move":  fn(func(a []js.Value) { update(tea.MouseMotionMsg{X: a[0].Int(), Y: a[1].Int()}) }),
@@ -104,6 +104,6 @@ func main() {
 		"crash": fn(func([]js.Value) { go demo.CrashAny() }),
 		"frame": js.FuncOf(func(js.Value, []js.Value) any { return frame() }),
 	}))
-	js.Global().Call("pipReady")
+	js.Global().Call("whaletopReady")
 	select {}
 }

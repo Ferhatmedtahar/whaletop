@@ -6,7 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Ferhatmedtahar/pip/internal/docker"
+	"github.com/Ferhatmedtahar/whaletop/internal/docker"
 )
 
 func TestTabsRemoveAndPrune(t *testing.T) {

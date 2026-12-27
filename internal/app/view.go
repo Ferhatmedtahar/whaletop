@@ -6,10 +6,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Ferhatmedtahar/pip/internal/docker"
-	"github.com/Ferhatmedtahar/pip/internal/grid"
-	"github.com/Ferhatmedtahar/pip/internal/pixel"
-	"github.com/Ferhatmedtahar/pip/internal/scene"
+	"github.com/Ferhatmedtahar/whaletop/internal/docker"
+	"github.com/Ferhatmedtahar/whaletop/internal/grid"
+	"github.com/Ferhatmedtahar/whaletop/internal/pixel"
+	"github.com/Ferhatmedtahar/whaletop/internal/scene"
 )
 
 const sceneRows = scene.Height / 2
@@ -83,7 +83,7 @@ func (m *Model) countsIn(project string) (up, down int) {
 }
 
 func (m *Model) drawHeader(g *grid.Grid) {
-	x := g.Text(1, 0, "pip", grid.Style{Fg: cCoral, Bold: true}, 0) + 1
+	x := g.Text(1, 0, "whaletop", grid.Style{Fg: cCoral, Bold: true}, 0) + 1
 	if m.opts.Demo {
 		x = g.Text(x, 0, "demo", st(cDim), 0) + 1
 	}
@@ -354,7 +354,7 @@ func (m *Model) drawTip(g *grid.Grid) {
 		}
 		lines = append(lines, [2]string{"", "click for details and actions"})
 	case "octo":
-		title, tcol = "pip the "+m.opts.Crew, cCoral
+		title, tcol = "the "+m.opts.Crew, cCoral
 		mood := "calm, everything is fine"
 		up, down := m.counts()
 		switch {
@@ -574,7 +574,7 @@ func (m *Model) drawSmall(g *grid.Grid) {
 	b := grid.Style{Fg: cFg, Bold: true}
 	center(top, "Terminal size too small:", b)
 	center(top+1, "Width = ", b, fmt.Sprint(g.W), size(g.W, minW), " Height = ", b, fmt.Sprint(g.H), size(g.H, minH))
-	center(top+3, "Needed for pip:", b)
+	center(top+3, "Needed for whaletop:", b)
 	center(top+4, fmt.Sprintf("Width = %d Height = %d", minW, minH), b)
 }
 
@@ -584,9 +584,9 @@ func (m *Model) drawError(g *grid.Grid) {
 	m.scene.DrawMini(c, scene.Input{Asleep: true})
 	c.Draw(g, 2, 1)
 	tx := pw + 5
-	g.Text(tx, 2, "pip can't reach docker", grid.Style{Fg: cCoral, Bold: true}, 0)
+	g.Text(tx, 2, "whaletop can't reach docker", grid.Style{Fg: cCoral, Bold: true}, 0)
 	g.Text(tx, 3, m.err.Error(), st(cDim), g.W-tx-2)
 	g.Text(tx, 5, "is docker running? try: docker ps", st(cFg), 0)
-	g.Text(tx, 6, "or watch the demo: pipdock --demo", st(cFg), 0)
+	g.Text(tx, 6, "or watch the demo: whaletop --demo", st(cFg), 0)
 	g.Text(tx, 8, "q to quit", st(cFaint), 0)
 }

@@ -1,8 +1,10 @@
 version: 2
 
+project_name: whaletop
+
 builds:
-  - main: ./cmd/pipdock
-    binary: pipdock
+  - main: ./cmd/whaletop
+    binary: whaletop
     env:
       - CGO_ENABLED=0
     goos: [linux, darwin, windows]
@@ -12,12 +14,31 @@ builds:
 
 archives:
   - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     format_overrides:
       - goos: windows
         formats: [zip]
+    files:
+      - LICENSE
+      - README.md
+
+nfpms:
+  - package_name: whaletop
+    vendor: Ferhat Mohamed Tahar
+    maintainer: Ferhat Mohamed Tahar <146492701+Ferhatmedtahar@users.noreply.github.com>
+    homepage: https://github.com/Ferhatmedtahar/whaletop
+    description: A little cargo ship in your terminal that keeps an eye on your Docker containers.
+    license: MIT
+    formats: [deb, rpm, apk]
+    file_name_template: "{{ .PackageName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
 
 checksum:
   name_template: checksums.txt
+
+release:
+  github:
+    owner: Ferhatmedtahar
+    name: whaletop
 
 changelog:
   sort: asc

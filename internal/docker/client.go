@@ -422,7 +422,7 @@ func (c *Client) Compose(ctx context.Context, p Project, action string) error {
 	switch action {
 	case "up":
 		if len(p.Files) == 0 {
-			return errors.New("pip doesn't know where " + p.Name + "'s compose file is")
+			return errors.New("whaletop doesn't know where " + p.Name + "'s compose file is")
 		}
 		args = append(args, "up", "-d")
 	case "down", "restart":

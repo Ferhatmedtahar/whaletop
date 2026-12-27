@@ -1,4 +1,4 @@
-module github.com/Ferhatmedtahar/pip
+module github.com/Ferhatmedtahar/whaletop
 
 go 1.26.0
 

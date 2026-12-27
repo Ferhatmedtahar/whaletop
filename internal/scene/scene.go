@@ -4,9 +4,9 @@ import (
 	"math"
 	"math/rand/v2"
 
-	"github.com/Ferhatmedtahar/pip/internal/docker"
-	"github.com/Ferhatmedtahar/pip/internal/grid"
-	"github.com/Ferhatmedtahar/pip/internal/pixel"
+	"github.com/Ferhatmedtahar/whaletop/internal/docker"
+	"github.com/Ferhatmedtahar/whaletop/internal/grid"
+	"github.com/Ferhatmedtahar/whaletop/internal/pixel"
 )
 
 const (

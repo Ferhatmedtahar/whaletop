@@ -9,7 +9,7 @@ import (
 
 func TestLoad(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.toml")
-	os.WriteFile(p, []byte("# pip\ncrew = \"whale\"\nview = \"networks\"\nnap = \"10m\"  # longer naps\nnotify = true\n"), 0o644)
+	os.WriteFile(p, []byte("# whaletop\ncrew = \"whale\"\nview = \"networks\"\nnap = \"10m\"  # longer naps\nnotify = true\n"), 0o644)
 	c, err := Load(p)
 	if err != nil {
 		t.Fatal(err)

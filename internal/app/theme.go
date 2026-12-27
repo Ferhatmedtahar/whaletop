@@ -1,6 +1,6 @@
 package app
 
-import "github.com/Ferhatmedtahar/pip/internal/grid"
+import "github.com/Ferhatmedtahar/whaletop/internal/grid"
 
 var (
 	cFg     = grid.Hex("#c5cdd6")

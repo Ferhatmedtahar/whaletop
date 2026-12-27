@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Ferhatmedtahar/pip/internal/docker"
-	"github.com/Ferhatmedtahar/pip/internal/grid"
-	"github.com/Ferhatmedtahar/pip/internal/scene"
+	"github.com/Ferhatmedtahar/whaletop/internal/docker"
+	"github.com/Ferhatmedtahar/whaletop/internal/grid"
+	"github.com/Ferhatmedtahar/whaletop/internal/scene"
 )
 
 var cVol = grid.Hex("#d6a46a")

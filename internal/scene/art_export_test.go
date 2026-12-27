@@ -8,14 +8,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Ferhatmedtahar/pip/internal/pixel"
+	"github.com/Ferhatmedtahar/whaletop/internal/pixel"
 )
 
-// Set PIP_ART to a folder to export the website's mood pictures and favicon.
+// Set WHALETOP_ART to a folder to export the website's mood pictures and favicon.
 func TestExportArt(t *testing.T) {
-	dir := os.Getenv("PIP_ART")
+	dir := os.Getenv("WHALETOP_ART")
 	if dir == "" {
-		t.Skip("PIP_ART not set")
+		t.Skip("WHALETOP_ART not set")
 	}
 	save := func(name string, c *pixel.Canvas, scale int) {
 		img := image.NewNRGBA(image.Rect(0, 0, c.W*scale, c.H*scale))

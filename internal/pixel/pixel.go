@@ -1,6 +1,6 @@
 package pixel
 
-import "github.com/Ferhatmedtahar/pip/internal/grid"
+import "github.com/Ferhatmedtahar/whaletop/internal/grid"
 
 // Canvas is a small pixel buffer. Two pixels stack into one terminal cell.
 type Canvas struct {

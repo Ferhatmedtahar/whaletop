@@ -1,4 +1,4 @@
-// Package config reads pip's optional settings file.
+// Package config reads whaletop's optional settings file.
 package config
 
 import (
@@ -19,13 +19,13 @@ type Config struct {
 	Notify  bool
 }
 
-// Path is where pip looks for its settings, such as ~/.config/pip/config.toml.
+// Path is where whaletop looks for its settings, such as ~/.config/whaletop/config.toml.
 func Path() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(dir, "pip", "config.toml")
+	return filepath.Join(dir, "whaletop", "config.toml")
 }
 
 // Load reads the file at path. A missing file is not an error.

@@ -3,8 +3,8 @@ package scene
 import (
 	"testing"
 
-	"github.com/Ferhatmedtahar/pip/internal/docker"
-	"github.com/Ferhatmedtahar/pip/internal/pixel"
+	"github.com/Ferhatmedtahar/whaletop/internal/docker"
+	"github.com/Ferhatmedtahar/whaletop/internal/pixel"
 )
 
 func TestDrawStaysInside(t *testing.T) {

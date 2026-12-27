@@ -10,12 +10,12 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Ferhatmedtahar/pip/internal/docker"
+	"github.com/Ferhatmedtahar/whaletop/internal/docker"
 )
 
-// Set PIP_SNAPSHOT to a folder to write a few rendered frames there.
+// Set WHALETOP_SNAPSHOT to a folder to write a few rendered frames there.
 func TestSnapshots(t *testing.T) {
-	dir := os.Getenv("PIP_SNAPSHOT")
+	dir := os.Getenv("WHALETOP_SNAPSHOT")
 	m := New(context.Background(), docker.NewDemo(), Options{Demo: true})
 	m.Update(tea.WindowSizeMsg{Width: 110, Height: 36})
 	s, _ := m.src.Snapshot(context.Background())
@@ -88,11 +88,11 @@ func TestSnapshots(t *testing.T) {
 	save("blog")
 }
 
-// Set PIP_FRAMES to a folder to write a short animation, one frame per file.
+// Set WHALETOP_FRAMES to a folder to write a short animation, one frame per file.
 func TestFrames(t *testing.T) {
-	dir := os.Getenv("PIP_FRAMES")
+	dir := os.Getenv("WHALETOP_FRAMES")
 	if dir == "" {
-		t.Skip("PIP_FRAMES not set")
+		t.Skip("WHALETOP_FRAMES not set")
 	}
 	m := New(context.Background(), docker.NewDemo(), Options{Demo: true})
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})

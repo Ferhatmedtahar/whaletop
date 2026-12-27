@@ -10,8 +10,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Ferhatmedtahar/pip/internal/docker"
-	"github.com/Ferhatmedtahar/pip/internal/grid"
+	"github.com/Ferhatmedtahar/whaletop/internal/docker"
+	"github.com/Ferhatmedtahar/whaletop/internal/grid"
 )
 
 type (
@@ -360,7 +360,7 @@ func (m *Model) alert(id, name, what string) {
 		return
 	}
 	m.notified[id] = time.Now()
-	go notify("pip: "+name, name+" "+what)
+	go notify("whaletop: "+name, name+" "+what)
 }
 
 func notify(title, body string) {
@@ -377,7 +377,7 @@ func notify(title, body string) {
 	case "darwin":
 		cmd = exec.Command("osascript", "-e", `display notification "`+clean(body)+`" with title "`+clean(title)+`"`)
 	case "linux", "freebsd":
-		cmd = exec.Command("notify-send", "--app-name=pip", clean(title), clean(body))
+		cmd = exec.Command("notify-send", "--app-name=whaletop", clean(title), clean(body))
 	default:
 		return
 	}

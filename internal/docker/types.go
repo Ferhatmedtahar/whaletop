@@ -119,7 +119,7 @@ func (i Image) Short() string {
 	return id
 }
 
-// Details is what Pip reads about one container when you open it.
+// Details is what Whaletop reads about one container when you open it.
 type Details struct {
 	Pid      int
 	Started  time.Time

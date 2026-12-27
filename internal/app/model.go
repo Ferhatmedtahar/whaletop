@@ -11,10 +11,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Ferhatmedtahar/pip/internal/docker"
-	"github.com/Ferhatmedtahar/pip/internal/grid"
-	"github.com/Ferhatmedtahar/pip/internal/pixel"
-	"github.com/Ferhatmedtahar/pip/internal/scene"
+	"github.com/Ferhatmedtahar/whaletop/internal/docker"
+	"github.com/Ferhatmedtahar/whaletop/internal/grid"
+	"github.com/Ferhatmedtahar/whaletop/internal/pixel"
+	"github.com/Ferhatmedtahar/whaletop/internal/scene"
 )
 
 const fps = 15
@@ -932,7 +932,7 @@ func (m *Model) askRemove() {
 		r := rows[m.volSel]
 		switch {
 		case r.mount.Type == "bind":
-			m.say("that's a folder on your machine. pip won't delete it", 1)
+			m.say("that's a folder on your machine. whaletop won't delete it", 1)
 		case r.ctr != nil:
 			m.say(r.mount.Name+" is in use by "+r.ctr.Label()+". remove that container first", 1)
 		default:

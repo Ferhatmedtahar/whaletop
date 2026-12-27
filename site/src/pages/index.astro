@@ -1,9 +1,9 @@
 ---
-const repo = "https://github.com/Ferhatmedtahar/pip";
+const repo = "https://github.com/Ferhatmedtahar/whaletop";
 
 const moods = [
   { name: "Calm", img: "calm", color: "#ff7b8a", text: "Everything is running." },
-  { name: "Worried", img: "worried", color: "#ff4f63", text: "A container crashed. Pip rushes over and stays until it's back." },
+  { name: "Worried", img: "worried", color: "#ff4f63", text: "A container crashed. Your sailor rushes over and stays until it's back." },
   { name: "Busy", img: "busy", color: "#ff9a5c", text: "Something is restarting or unhealthy." },
   { name: "Asleep", img: "asleep", color: "#a184e0", text: "No Docker activity for a few minutes." },
 ];
@@ -22,7 +22,7 @@ const ship = [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Pip, an octopus for your Docker containers</title>
+    <title>whaletop, a little ship for your Docker containers</title>
     <meta name="description" content="A little octopus deckhand that lives in your terminal and keeps an eye on your Docker containers." />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
     <link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png" />
@@ -34,20 +34,20 @@ const ship = [
   <body>
     <main>
       <header>
-        <h1>Pip</h1>
-        <p class="lead">A little octopus deckhand that lives in a corner of your terminal and keeps an eye on your Docker containers.</p>
+        <h1>whaletop</h1>
+        <p class="lead">A little cargo ship that lives in a corner of your terminal and keeps an eye on your Docker containers. Open source, MIT licensed.</p>
         <a class="gh" href={repo}>View on GitHub</a>
       </header>
 
-      <img class="demo" src="demo.gif" alt="Pip on a cargo ship. A container crashes, Pip rushes to it, then the networks, volumes, images and history views, and the seal and whale sailors." width="800" height="496" />
+      <img class="demo" src="demo.gif" alt="A cargo ship carrying Docker containers. One crashes and the octopus rushes to it, then the networks, volumes, images and history views, and the seal and whale sailors." width="800" height="496" />
 
       <section>
         <h2>Install</h2>
-        <pre><code>go install github.com/Ferhatmedtahar/pip/cmd/pipdock@latest</code></pre>
+        <pre><code>go install github.com/Ferhatmedtahar/whaletop/cmd/whaletop@latest</code></pre>
         <p>Or build it from source:</p>
         <pre><code>git clone {repo}.git
-cd pip && make build</code></pre>
-        <p>Then run <code>pipdock</code>, or <code>pipdock --demo</code> to see it without Docker. Ready-made downloads will come with the first release.</p>
+cd whaletop && make build</code></pre>
+        <p>Then run <code>whaletop</code>, or <code>whaletop --demo</code> to see it without Docker. You can also download a ready-made binary or a <code>.deb</code>, <code>.rpm</code> or <code>.apk</code> package from the <a href={`${repo}/releases`}>releases page</a>.</p>
       </section>
 
       <section>
@@ -59,10 +59,10 @@ cd pip && make build</code></pre>
 
       <section id="try">
         <h2>Try it right here</h2>
-        <p class="note">This is the real Pip, running in your browser with sample containers. Hover over anything, click a container, or use the buttons. Click the terminal first to use your keyboard.</p>
+        <p class="note">This is the real Whaletop, running in your browser with sample containers. Hover over anything, click a container, or use the buttons. Click the terminal first to use your keyboard.</p>
         <div class="term">
-          <div class="bar"><span>pipdock --demo</span></div>
-          <div class="wrap"><div class="msg">Pip starts when you scroll here…</div><canvas tabindex="0" aria-label="Live Pip demo. Number keys 1 to 5 switch views, arrows pick, enter opens details, l opens logs, slash searches."></canvas></div>
+          <div class="bar"><span>whaletop --demo</span></div>
+          <div class="wrap"><div class="msg">Whaletop starts when you scroll here…</div><canvas tabindex="0" aria-label="Live Whaletop demo. Number keys 1 to 5 switch views, arrows pick, enter opens details, l opens logs, slash searches."></canvas></div>
         </div>
         <div class="keys">
           <button data-key="1">Ship<kbd>1</kbd></button>
@@ -84,15 +84,15 @@ cd pip && make build</code></pre>
       <section>
         <h2>Pick your sailor</h2>
         <img class="demo" src="crew.png" alt="An octopus and a seal on the cargo ship, and a whale swimming beside it" width="1140" height="156" />
-        <p>An octopus in a sailor cap, a seal on deck, or a whale swimming beside the ship. Start with <code>pipdock --crew seal</code>, or press <code>c</code> while it runs to swap.</p>
+        <p>An octopus in a sailor cap, a seal on deck, or a whale swimming beside the ship. Start with <code>whaletop --crew seal</code>, or press <code>c</code> while it runs to swap.</p>
       </section>
 
       <section>
-        <h2>Pip's moods</h2>
+        <h2>Moods</h2>
         <div class="moods">
           {moods.map((m) => (
             <figure>
-              <img src={`mood-${m.img}.png`} alt={`Pip ${m.name.toLowerCase()}`} width="136" height="112" />
+              <img src={`mood-${m.img}.png`} alt={`The octopus, ${m.name.toLowerCase()}`} width="136" height="112" />
               <figcaption>
                 <b style={`color:${m.color}`}>{m.name}</b>
                 <span>{m.text}</span>
@@ -104,8 +104,8 @@ cd pip && make build</code></pre>
 
       <section>
         <h2>Keep it in a corner</h2>
-        <pre><code>tmux split-window -h -l 80 pipdock</code></pre>
-        <p>Pip needs at least 80 columns and 31 rows. Hover over anything to see what it is. Click a container for its base system, ports, networks, mounts and recent logs, then restart, stop, follow its logs or open a shell. Press <code>U</code>, <code>D</code> or <code>R</code> to bring a whole compose project up, down or restart it. Everything that changes or removes something asks first.</p>
+        <pre><code>tmux split-window -h -l 80 whaletop</code></pre>
+        <p>Whaletop needs at least 80 columns and 31 rows. Hover over anything to see what it is. Click a container for its base system, ports, networks, mounts and recent logs, then restart, stop, follow its logs or open a shell. Press <code>U</code>, <code>D</code> or <code>R</code> to bring a whole compose project up, down or restart it. Everything that changes or removes something asks first.</p>
       </section>
 
       <script is:inline src="wasm_exec.js"></script>

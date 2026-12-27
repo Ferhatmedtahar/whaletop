@@ -1,8 +1,8 @@
 package scene
 
 import (
-	"github.com/Ferhatmedtahar/pip/internal/grid"
-	"github.com/Ferhatmedtahar/pip/internal/pixel"
+	"github.com/Ferhatmedtahar/whaletop/internal/grid"
+	"github.com/Ferhatmedtahar/whaletop/internal/pixel"
 )
 
 var hex = grid.Hex

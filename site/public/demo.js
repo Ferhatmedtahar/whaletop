@@ -15,11 +15,11 @@
     const w = Math.round(cw * dpr), h = w * 2;
     cv.width = cols * w; cv.height = ROWS * h;
     cv.style.width = (cols * w) / dpr + "px"; cv.style.height = (ROWS * h) / dpr + "px";
-    if (ready) pip.size(cols, ROWS);
+    if (ready) whaletop.size(cols, ROWS);
   }
 
   function draw() {
-    const f = pip.frame(), v = new DataView(f.cells.buffer);
+    const f = whaletop.frame(), v = new DataView(f.cells.buffer);
     const cw = cv.width / f.w, ch = cv.height / f.h, h2 = ch / 2, lw = Math.max(1, Math.round(dpr)), mid = Math.floor(cw / 2);
     g.fillStyle = "#0f1419"; g.fillRect(0, 0, cv.width, cv.height);
     g.textBaseline = "middle";
@@ -44,7 +44,7 @@
     }
   }
 
-  window.pipReady = () => {
+  window.whaletopReady = () => {
     ready = true;
     msg.remove();
     fit();
@@ -62,23 +62,23 @@
     if (!ready || e.ctrlKey || e.metaKey || e.altKey) return;
     let k = e.key === "Tab" ? (e.shiftKey ? "shift+tab" : "tab") : names[e.key] || (e.key.length === 1 ? e.key : null);
     if (!k || k === "q") return;
-    e.preventDefault(); pip.key(k);
+    e.preventDefault(); whaletop.key(k);
   });
-  cv.addEventListener("mousemove", (e) => { if (ready) pip.move(...cell(e)); });
-  cv.addEventListener("mouseleave", () => { if (ready) pip.move(-1, -1); });
-  cv.addEventListener("click", (e) => { if (ready) { pip.click(...cell(e)); cv.focus({ preventScroll: true }); } });
-  box.querySelectorAll("[data-key]").forEach((b) => b.addEventListener("click", () => { if (ready) pip.key(b.dataset.key); }));
-  box.querySelector("[data-do=crash]").addEventListener("click", () => { if (ready) pip.crash(); });
+  cv.addEventListener("mousemove", (e) => { if (ready) whaletop.move(...cell(e)); });
+  cv.addEventListener("mouseleave", () => { if (ready) whaletop.move(-1, -1); });
+  cv.addEventListener("click", (e) => { if (ready) { whaletop.click(...cell(e)); cv.focus({ preventScroll: true }); } });
+  box.querySelectorAll("[data-key]").forEach((b) => b.addEventListener("click", () => { if (ready) whaletop.key(b.dataset.key); }));
+  box.querySelector("[data-do=crash]").addEventListener("click", () => { if (ready) whaletop.crash(); });
   new ResizeObserver(() => { if (ready) fit(); }).observe(wrap);
 
   function start() {
     if (started) return;
     started = true;
-    msg.textContent = "Starting Pip…";
+    msg.textContent = "Starting Whaletop…";
     const go = new Go();
-    const fetchIt = () => fetch("pip.wasm").then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, go.importObject));
-    const load = WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch("pip.wasm"), go.importObject).catch(fetchIt) : fetchIt();
-    load.then((r) => go.run(r.instance)).catch((err) => { msg.textContent = "Pip couldn't start in this browser: " + err.message; });
+    const fetchIt = () => fetch("whaletop.wasm").then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, go.importObject));
+    const load = WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch("whaletop.wasm"), go.importObject).catch(fetchIt) : fetchIt();
+    load.then((r) => go.run(r.instance)).catch((err) => { msg.textContent = "Whaletop couldn't start in this browser: " + err.message; });
   }
   new IntersectionObserver((es, io) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); start(); } }, { rootMargin: "300px" }).observe(box);
 })();

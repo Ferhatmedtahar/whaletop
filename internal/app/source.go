@@ -3,10 +3,10 @@ package app
 import (
 	"context"
 
-	"github.com/Ferhatmedtahar/pip/internal/docker"
+	"github.com/Ferhatmedtahar/whaletop/internal/docker"
 )
 
-// Source is where Pip gets its Docker data from: the real engine or the demo.
+// Source is where Whaletop gets its Docker data from: the real engine or the demo.
 type Source interface {
 	Snapshot(ctx context.Context) (docker.Snapshot, error)
 	Events(ctx context.Context) <-chan docker.Event

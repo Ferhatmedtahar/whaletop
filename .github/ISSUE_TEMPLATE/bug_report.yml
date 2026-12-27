@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in whaletop doesn't work the way it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      placeholder: |
+        1. Run `whaletop --demo`
+        2. Press `2`
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: whaletop version
+      description: The output of `whaletop --version`.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Your OS, terminal and Docker version, for example "Ubuntu 24.04, kitty, Docker 27.4".
+    validations:
+      required: true

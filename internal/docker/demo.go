@@ -45,7 +45,7 @@ func demoImageID(name string) string {
 	h := fnv.New64a()
 	h.Write([]byte(name))
 	a := h.Sum64()
-	h.Write([]byte("pip"))
+	h.Write([]byte("whaletop"))
 	return fmt.Sprintf("sha256:%016x%016x", a, h.Sum64())
 }
 
