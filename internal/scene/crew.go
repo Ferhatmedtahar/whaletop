@@ -9,15 +9,17 @@ type character struct {
 	sprite  func(f face, frame int, arm bool) []string
 	palette func(m mood) pixel.Palette
 	side    bool
+	swim    bool
+	ink     bool
 }
 
 // Crew lists the characters that can ride the ship.
-var Crew = []string{"octopus", "seal", "pelican"}
+var Crew = []string{"octopus", "seal", "whale"}
 
 var crew = map[string]character{
-	"octopus": {sprite: octoSprite, palette: octoPalette},
+	"octopus": {sprite: octoSprite, palette: octoPalette, ink: true},
 	"seal":    {sprite: sealSprite, palette: sealPalette, side: true},
-	"pelican": {sprite: pelicanSprite, palette: pelicanPalette, side: true},
+	"whale":   {sprite: whaleSprite, palette: whalePalette, side: true, swim: true},
 }
 
 // SetCharacter swaps who rides the ship and reports whether the name was known.
@@ -25,6 +27,10 @@ func (s *Scene) SetCharacter(name string) bool {
 	c, ok := crew[name]
 	if ok {
 		s.char = c
+		s.ox, s.hop, s.facing = -1, nil, -1
+		if c.swim {
+			s.facing = 1
+		}
 	}
 	return ok
 }
@@ -131,49 +137,70 @@ func sealPalette(m mood) pixel.Palette {
 	}
 }
 
-/* ---------- pelican ---------- */
+/* ---------- whale ---------- */
 
-var pelicanBody = []string{
-	"....ooo........",
-	"...oWWWo.......",
-	"...oWwkWo......",
-	"...oWWWWoYYYYYo",
-	"..oWWWWWoyyyyo.",
-	".oWWWWWWWoyyo..",
-	"oWWGGGWWWWoo...",
-	"oWGGGGGWWWo....",
-	"oVWGGGGWWVo....",
-	".oVVWWWWVo.....",
+var whaleBody = []string{
+	"......................",
+	"..........oooooooo....",
+	"....ooooooBBBBBBnBoo..",
+	"....oBBBBBBBBBBBBBBBo.",
+	".....oBBBBBBBBBBBBwkBo",
+	"....oBBBBBBBBBBBBBkkBo",
+	"....oBBBLLLLLLLLLLLLmo",
+	".....oLbgbgbgbgbgbgbo.",
+	"......ooFFFbgbgbgboo..",
+	"........oFFFoooooo....",
+	".........ooo..........",
 }
 
-var pelicanLegs = [][]string{
-	{"....L..L.......", "...LL.LL......."},
-	{"....L..L.......", "....LL.LL......"},
-	{"...L....L......", "..............."},
+var whaleTail = [][]string{
+	{
+		"oo...",
+		"oBo..",
+		".oBoo",
+		"..oBB",
+		".oBo.",
+		"oo..o",
+	},
+	{
+		".....",
+		".....",
+		"oo..o",
+		"oBBBB",
+		"oBo..",
+		".oo.o",
+	},
+	{
+		".....",
+		"oo...",
+		"oBo.o",
+		".oBBB",
+		"oBo..",
+		"oo..o",
+	},
 }
 
-func pelicanSprite(f face, frame int, arm bool) []string {
-	r := edit(append(append([]string{}, pelicanBody...), pelicanLegs[frame%3]...))
-	switch f {
-	case eyesClosed:
-		r[2][5], r[2][6] = 'k', 'k'
-	case eyesHappy:
-		r[2][5], r[2][6], r[2][7] = 'k', 'W', 'k'
-		r[1][6] = 'k'
-	case eyesWorried:
-		r[2][5], r[2][6], r[2][7] = 'w', 'w', 'k'
-		r[1][5] = 'k'
-	}
+func whaleSprite(f face, frame int, arm bool) []string {
+	r := edit(whaleBody)
+	tail := whaleTail[frame%3]
 	if arm {
-		r[4][1], r[3][1], r[5][1], r[4][2] = 'G', 'G', 'G', 'G'
-		r[2][2] = 'G'
+		tail = whaleTail[0]
+		r[7][7], r[7][8], r[6][8] = 'F', 'F', 'F'
+	}
+	for y, row := range tail {
+		copy(r[y], row)
+	}
+	eyes(r, f, []int{18}, 4, 'B')
+	if f == eyesWorried {
+		r[6][17] = 'k'
 	}
 	return join(r)
 }
 
-func pelicanPalette(m mood) pixel.Palette {
+func whalePalette(m mood) pixel.Palette {
 	return pixel.Palette{
-		'o': hex("#2b2f3a"), 'W': tint(m, hex("#f4f3ee")), 'V': tint(m, hex("#c9ccd6")), 'G': tint(m, hex("#9aa6b6")),
-		'Y': hex("#ffc04d"), 'y': hex("#ff9440"), 'L': hex("#ff9a3c"), 'k': hex("#141821"), 'w': hex("#ffffff"),
+		'o': hex("#1b2430"), 'B': tint(m, hex("#4f6b8a")), 'L': tint(m, hex("#7d95ae")), 'b': tint(m, hex("#dfe6ec")),
+		'g': tint(m, hex("#a9b8c7")), 'F': tint(m, hex("#eef2f6")), 'n': hex("#c3ccd6"), 'm': hex("#2b3646"),
+		'k': hex("#10161f"), 'w': hex("#ffffff"),
 	}
 }

@@ -36,7 +36,7 @@ func TestCrewSprites(t *testing.T) {
 					rows := ch.sprite(f, frame, arm)
 					pal := ch.palette(calm)
 					for _, r := range rows {
-						if len(r) != 15 {
+						if len(r) != len(rows[0]) {
 							t.Fatalf("%s: row %q is %d wide", name, r, len(r))
 						}
 						for _, k := range []byte(r) {

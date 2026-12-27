@@ -21,7 +21,7 @@ var version = "dev"
 func main() {
 	demo := flag.Bool("demo", false, "play a short story with fake containers, no docker needed")
 	project := flag.String("project", "", "only watch one docker compose project")
-	crew := flag.String("crew", "octopus", "who rides the ship: octopus, seal or pelican")
+	crew := flag.String("crew", "octopus", "who rides the ship: octopus, seal or whale")
 	nap := flag.Duration("nap", 3*time.Minute, "how long without activity before pip naps")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Usage = func() {

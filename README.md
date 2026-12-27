@@ -23,18 +23,18 @@ Every running container is a shipping container on Pip's ship. When something cr
 
 Pip can be one of three sailors. Pick one with `--crew`, or press `c` while Pip runs to swap.
 
-![The octopus, the seal and the pelican on the ship](docs/crew.png)
+![The octopus, the seal and the whale with the ship](docs/crew.png)
 
 | Crew | Look |
 | --- | --- |
 | `octopus` (default) | Coral octopus in a sailor cap |
 | `seal` | Grey seal lounging on the deck |
-| `pelican` | White pelican with an orange beak pouch |
+| `whale` | Slate-blue humpback that swims beside the ship and blows a spout |
 
 Whoever is on board has the same moods:
 
 - **Calm**: everything is running.
-- **Worried** (turns red): a container exited with an error. Pip rushes to stand on top of it until it's back. The octopus squirts ink too.
+- **Worried** (turns red): a container exited with an error. Pip rushes over to it and stays there until it's back. The octopus squirts ink too, and the whale swims under it.
 - **Busy** (turns orange): something is restarting or unhealthy.
 - **Happy**: a container started, an image was pulled, or you clicked Pip.
 - **Asleep** (turns purple): no Docker activity for a few minutes.
@@ -108,7 +108,7 @@ The ship needs about 64 columns and 28 rows. In a smaller pane Pip shrinks to a 
 | `U` | `docker compose up -d` for this project |
 | `D` | `docker compose down` for this project |
 | `R` | `docker compose restart` for this project |
-| `c` | Swap the crew: octopus, seal, pelican |
+| `c` | Swap the crew: octopus, seal, whale |
 | `esc` | Close details |
 | `q` | Quit |
 

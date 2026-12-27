@@ -128,12 +128,22 @@ func layout(w, n int) geometry {
 // Capacity is how many containers fit on a ship this wide.
 func Capacity(w int) int { return layout(w, 0).cols * 3 }
 
-func (s *Scene) home() (float64, float64) { return float64(s.geo.bowX), deckY - 12 }
+const swimY = waterY - 6
+
+func (s *Scene) home() (float64, float64) {
+	if s.char.swim {
+		return math.Min(float64(s.geo.x0+s.geo.length+1), float64(s.geo.w-23)), swimY
+	}
+	return float64(s.geo.bowX), deckY - 12
+}
 
 func (s *Scene) spot(id string, in Input) (float64, float64, bool) {
 	for i, b := range in.Boxes {
 		if b.ID == id && i < len(s.geo.slots) {
 			col := i % s.geo.cols
+			if s.char.swim {
+				return float64(s.geo.stackX + col*pitch - 3), swimY, true
+			}
 			return float64(s.geo.stackX + col*pitch - 3), math.Max(0, float64(s.geo.tops[col]-11)), true
 		}
 	}
@@ -162,7 +172,7 @@ func (s *Scene) Cheer() { s.cheer = 1.6 }
 
 func (s *Scene) Alarm(id string) {
 	s.target = id
-	for i := 0; i < 14; i++ {
+	for i := 0; i < 14 && s.char.ink; i++ {
 		a := rand.Float64() * math.Pi * 2
 		sp := 3 + rand.Float64()*6
 		s.fx = append(s.fx, fx{kind: "ink", x: s.ox + 7, y: s.oy + 9, vx: math.Cos(a) * sp, vy: math.Sin(a)*sp*0.6 - 1, life: 0.9 + rand.Float64()*0.6})
@@ -224,7 +234,11 @@ func (s *Scene) Step(dt float64, in Input, w int) {
 		h.t += dt
 		u := math.Min(1, h.t/h.d)
 		s.ox = h.x0 + (h.x1-h.x0)*u
-		s.oy = h.y0 + (h.y1-h.y0)*u - math.Sin(math.Pi*u)*6
+		arc := 6.0
+		if s.char.swim {
+			arc = -2
+		}
+		s.oy = h.y0 + (h.y1-h.y0)*u - math.Sin(math.Pi*u)*arc
 		if u >= 1 {
 			s.hop = nil
 		}
@@ -549,8 +563,13 @@ func (s *Scene) Draw(c *pixel.Canvas, in Input) []Region {
 	if s.cheer > 0 && s.hop == nil {
 		oy -= int(math.Abs(math.Sin(s.cheer*9)) * 2)
 	}
-	c.Sprite(s.char.sprite(fc, legs, arm), ox, oy, s.char.palette(m), s.char.side && s.facing < 0)
-	regs = append(regs, Region{Kind: "octo", X0: ox, Y0: oy, X1: ox + 14, Y1: oy + 11})
+	flip := s.char.side && s.facing < 0
+	rows := s.char.sprite(fc, legs, arm)
+	c.Sprite(rows, ox, oy, s.char.palette(m), flip)
+	if s.char.swim {
+		s.drawSwim(c, ox, oy, len(rows[0]), len(rows), flip, m, t)
+	}
+	regs = append(regs, Region{Kind: "octo", X0: ox, Y0: oy, X1: ox + len(rows[0]) - 1, Y1: oy + len(rows)})
 	if m == worried {
 		if int(t*3)%2 == 0 {
 			c.Sprite(glyphs["bang"], ox+12, oy-5, pixel.Palette{'#': hex("#ff6b6b")}, false)
@@ -724,4 +743,40 @@ func (s *Scene) drawHorizon(c *pixel.Canvas, in Input, t float64) []Region {
 		regs = append(regs, Region{Kind: "ship", ID: o.Name, X0: x, Y0: y - 1, X1: x + 12, Y1: y + 4})
 	}
 	return regs
+}
+
+func (s *Scene) drawSwim(c *pixel.Canvas, ox, oy, w, h int, flip bool, m mood, t float64) {
+	deep := hex("#153e5a")
+	for y := waterY + 1; y < oy+h; y++ {
+		for x := ox; x < ox+w; x++ {
+			if p := c.Get(x, y); p.IsSet() {
+				c.Set(x, y, p.Mix(deep, 0.15+0.07*float64(y-waterY)))
+			}
+		}
+	}
+	for x := ox; x < ox+w; x++ {
+		if (x+int(t*4))%3 == 0 {
+			c.Set(x, waterY, hex("#a9e2f5"))
+		}
+	}
+	if m == sleepy {
+		return
+	}
+	spout := s.cheer > 0 || s.wave > 0 || math.Mod(t, 7) < 1.2
+	if !spout {
+		return
+	}
+	bx := ox + 16
+	if flip {
+		bx = ox + w - 17
+	}
+	h = 3 + int(t*6)%2
+	spray := hex("#bfe8fb")
+	for i := 1; i <= h; i++ {
+		c.Set(bx, oy-i, spray)
+	}
+	c.Set(bx-1, oy-h-1, spray)
+	c.Set(bx+1, oy-h-1, spray)
+	c.Set(bx-2, oy-h, hex("#8fd3ff"))
+	c.Set(bx+2, oy-h, hex("#8fd3ff"))
 }
