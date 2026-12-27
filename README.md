@@ -214,8 +214,8 @@ Then run the site:
 
 ```sh
 cd site
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 Releases are built by GoReleaser when a tag like `v0.1.0` is pushed.
