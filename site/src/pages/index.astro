@@ -1,0 +1,131 @@
+---
+const repo = "https://github.com/Ferhatmedtahar/pip";
+
+const moods = [
+  { name: "Calm", color: "#ff7b8a", text: "Everything is running." },
+  { name: "Worried", color: "#ff4f63", text: "A container crashed. Pip squirts ink and stands on it until it's back." },
+  { name: "Busy", color: "#ff9a5c", text: "Something is restarting or unhealthy." },
+  { name: "Asleep", color: "#a184e0", text: "No Docker activity for a few minutes." },
+];
+
+const ship = [
+  ["Shipping containers", "your containers, one each"],
+  ["Lights on top", "green running, amber restarting, red crashed"],
+  ["Flags on the line", "networks in use"],
+  ["Barrels on the back deck", "named volumes"],
+];
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pip, an octopus for your Docker containers</title>
+    <meta name="description" content="A little octopus deckhand that lives in your terminal and keeps an eye on your Docker containers." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Pixelify+Sans:wght@600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Pip</h1>
+        <p class="lead">A little octopus deckhand that lives in a corner of your terminal and keeps an eye on your Docker containers.</p>
+        <a class="gh" href={repo}>View on GitHub</a>
+      </header>
+
+      <img class="demo" src="/demo.gif" alt="Pip on a cargo ship. One container crashes and Pip turns red and rushes to it." width="800" height="352" />
+
+      <section>
+        <h2>Install</h2>
+        <pre><code>go install github.com/Ferhatmedtahar/pip/cmd/pipdock@latest</code></pre>
+        <p>Or grab a prebuilt binary from the <a href={`${repo}/releases`}>releases page</a>. Then run <code>pipdock</code>, or <code>pipdock --demo</code> to see it without Docker.</p>
+      </section>
+
+      <section>
+        <h2>On the ship</h2>
+        <ul class="ship">
+          {ship.map(([a, b]) => <li><b>{a}</b><span>{b}</span></li>)}
+        </ul>
+      </section>
+
+      <section>
+        <h2>Pip's moods</h2>
+        <div class="moods">
+          {moods.map((m) => (
+            <div style={`--c:${m.color}`}>
+              <b>{m.name}</b>
+              <span>{m.text}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2>Keep it in a corner</h2>
+        <pre><code>tmux split-window -h -l 64 pipdock</code></pre>
+        <p>Hover over anything to see what it is. Click a container for its ports, networks, volumes, usage and recent logs, then restart, stop, read logs or open a shell.</p>
+      </section>
+
+      <footer>MIT licensed · <a href={repo}>source</a></footer>
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    color-scheme: dark;
+    --bg: #0b1722;
+    --panel: #122333;
+    --ink: #e6edf3;
+    --mute: #93a4b5;
+    --coral: #ff7b8a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 17px/1.6 "JetBrains Mono", ui-monospace, monospace;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 20px 64px; }
+  h1, h2 { font-family: "Pixelify Sans", sans-serif; line-height: 1.05; margin: 0; }
+  h1 { font-size: 64px; color: var(--coral); }
+  h2 { font-size: 30px; margin-bottom: 14px; }
+  .lead { color: var(--mute); max-width: 52ch; margin: 12px 0 20px; }
+  a { color: var(--coral); }
+  .gh {
+    display: inline-block;
+    padding: 10px 18px;
+    border-radius: 8px;
+    background: var(--coral);
+    color: #2a0f16;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .demo {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 36px 0 8px;
+    border-radius: 12px;
+    image-rendering: pixelated;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  }
+  section { margin-top: 48px; }
+  pre {
+    background: var(--panel);
+    padding: 14px 16px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-size: 15px;
+  }
+  code { color: #ffd3a1; }
+  .ship { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .ship li { display: flex; flex-wrap: wrap; gap: 6px 14px; background: var(--panel); padding: 12px 16px; border-radius: 10px; }
+  .ship span { color: var(--mute); }
+  .moods { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .moods div { background: var(--panel); border-radius: 10px; padding: 14px 16px; border-top: 6px solid var(--c); }
+  .moods b { display: block; font-family: "Pixelify Sans", sans-serif; font-size: 20px; color: var(--c); }
+  .moods span { color: var(--mute); font-size: 15px; }
+  footer { margin-top: 56px; color: var(--mute); font-size: 14px; }
+</style>

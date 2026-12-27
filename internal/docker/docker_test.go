@@ -1,0 +1,44 @@
+package docker
+
+import (
+	"encoding/binary"
+	"reflect"
+	"testing"
+)
+
+func TestParseState(t *testing.T) {
+	cases := []struct {
+		state, status string
+		want          State
+		code          int
+	}{
+		{"running", "Up 2 hours", Running, 0},
+		{"running", "Up 5 minutes (unhealthy)", Unhealthy, 0},
+		{"exited", "Exited (0) 3 minutes ago", Stopped, 0},
+		{"exited", "Exited (137) 3 minutes ago", Crashed, 137},
+		{"exited", "Exited (143) 1 minute ago", Stopped, 143},
+		{"restarting", "Restarting (1) 2 seconds ago", Restarting, 0},
+	}
+	for _, c := range cases {
+		got, code := parseState(c.state, c.status)
+		if got != c.want || code != c.code {
+			t.Errorf("%s %q: got %v %d, want %v %d", c.state, c.status, got, code, c.want, c.code)
+		}
+	}
+}
+
+func TestSplitLogs(t *testing.T) {
+	frame := func(stream byte, s string) []byte {
+		b := make([]byte, 8, 8+len(s))
+		b[0] = stream
+		binary.BigEndian.PutUint32(b[4:], uint32(len(s)))
+		return append(b, s...)
+	}
+	muxed := append(frame(1, "ready\n"), frame(2, "warning: slow\n")...)
+	if got, want := splitLogs(muxed), []string{"ready", "warning: slow"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("muxed: got %q, want %q", got, want)
+	}
+	if got, want := splitLogs([]byte("a\r\nb\n")), []string{"a", "b"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("raw: got %q, want %q", got, want)
+	}
+}

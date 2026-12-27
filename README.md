@@ -1,0 +1,146 @@
+# Pip
+
+A little octopus deckhand that lives in a corner of your terminal and keeps an eye on your Docker containers.
+
+Every running container is a shipping container on Pip's ship. When something crashes, Pip turns red, squirts ink and rushes over to it. When a new container starts, it drops onto the deck by parachute. When nothing happens for a while, Pip falls asleep.
+
+![Pip watching a few containers, one of them crashes](docs/demo.gif)
+
+## What's on the ship
+
+| On screen | In Docker |
+| --- | --- |
+| Shipping containers on deck | Your containers, one each |
+| The light on top of a container | Its state: green running, amber restarting or unhealthy, red crashed, off when stopped |
+| The stripe under a container | The color of its first network |
+| Flags on the line between funnel and mast | Networks in use |
+| Barrels on the back deck | Named volumes in use |
+| Pip | The mood of the whole ship |
+
+Pip's moods:
+
+- **Calm** (coral): everything is running.
+- **Worried** (red): a container exited with an error. Pip squirts ink and stands on top of it until it's back.
+- **Busy** (orange): something is restarting or unhealthy.
+- **Happy**: a container started, an image was pulled, or you clicked Pip.
+- **Asleep** (purple): no Docker activity for a few minutes.
+
+## Install
+
+Pip is a single Go binary called `pipdock`. It's not called `pip` so it never clashes with Python's `pip`.
+
+**With Go** (1.26 or newer):
+
+```sh
+go install github.com/Ferhatmedtahar/pip/cmd/pipdock@latest
+```
+
+The binary lands in `$(go env GOPATH)/bin`, so make sure that folder is on your `PATH`.
+
+**Prebuilt binaries**: download the archive for your system from the [Releases](https://github.com/Ferhatmedtahar/pip/releases) page, unpack it and put `pipdock` somewhere on your `PATH`.
+
+**From source**:
+
+```sh
+git clone https://github.com/Ferhatmedtahar/pip
+cd pip
+go build -o pipdock ./cmd/pipdock
+```
+
+## Use it
+
+```sh
+pipdock                       # watch every container
+pipdock --project shopfront   # only one docker compose project
+pipdock --demo                # a short story with fake containers, no Docker needed
+pipdock --nap 10m             # stay awake longer before napping
+```
+
+Pip is happiest in its own small pane next to your work:
+
+```sh
+# tmux: a side pane 64 columns wide
+tmux split-window -h -l 64 pipdock
+
+# zellij
+zellij run --floating -- pipdock
+```
+
+The ship needs about 64 columns and 28 rows. In a smaller pane Pip shrinks to a compact view with just the octopus and the container list.
+
+### Keys and mouse
+
+| Key | What it does |
+| --- | --- |
+| `↑` `↓` or `j` `k` | Pick a container |
+| `enter` | Open details for the picked container |
+| `r` | Restart (or start, if it's stopped) |
+| `s` | Stop or start |
+| `l` | Open the logs in `less` |
+| `x` | Open a shell inside the container |
+| `esc` | Close details |
+| `q` | Quit |
+
+With the mouse you can hover over a container, flag, barrel or Pip to see what it is, click a container to open its details, and click Pip to say hi.
+
+Restart, stop and start always ask `y / n` first. Nothing else changes your containers.
+
+## Requirements
+
+- A terminal with 24-bit color. Most modern ones have it: iTerm2, WezTerm, kitty, Alacritty, Ghostty, Windows Terminal, GNOME Terminal and Konsole.
+- Access to the Docker Engine. Pip finds the socket the same way the docker CLI does: `DOCKER_HOST` first, then `/var/run/docker.sock`, Docker Desktop's `~/.docker/run/docker.sock`, rootless Docker and Colima.
+- The `docker` CLI and `less`, only for the logs and shell keys.
+
+If Pip says it can't reach Docker, check that `docker ps` works for your user.
+
+## How it works
+
+- **No Docker SDK.** Pip talks to the Docker Engine API directly over the socket with Go's `net/http`. It lists containers, images, volumes and networks, reads stats and recent logs, and listens to the `/events` stream so it reacts the moment something starts, dies or restarts.
+- **Pixels from text.** The scene is drawn into a small pixel buffer. Each terminal cell shows two pixels stacked on top of each other with the `▀` character: the top pixel is the text color and the bottom one is the background color.
+- **Bubble Tea** runs the screen at 15 frames a second and handles keys and mouse.
+- **Crashes vs. stops.** A container that exits with code 0 or 143, or that you stopped yourself, counts as stopped. Any other exit code counts as a crash.
+
+```
+cmd/pipdock        the command and its flags
+internal/docker    Engine API client and the demo source
+internal/scene     the ship, the octopus and their animations
+internal/pixel     pixel buffer and half-block drawing
+internal/grid      terminal cells and ANSI output
+internal/app       the Bubble Tea model, layout and input
+site               the project website (Astro)
+```
+
+## Development
+
+```sh
+make demo    # run with fake containers
+make test    # vet and tests
+make build   # build ./pipdock
+```
+
+To look at frames without a terminal, the app tests can write rendered screens to a folder:
+
+```sh
+PIP_SNAPSHOT=/tmp/pip go test ./internal/app -run TestSnapshots
+```
+
+The website lives in `site`:
+
+```sh
+cd site
+npm install
+npm run dev
+```
+
+Releases are built by GoReleaser when a tag like `v0.1.0` is pushed.
+
+## Ideas for later
+
+- Podman support
+- A Homebrew tap
+- Show Compose health checks on the containers
+- Custom colors and a light theme
+
+## License
+
+MIT

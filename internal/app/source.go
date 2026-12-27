@@ -1,0 +1,16 @@
+package app
+
+import (
+	"context"
+
+	"github.com/Ferhatmedtahar/pip/internal/docker"
+)
+
+// Source is where Pip gets its Docker data from: the real engine or the demo.
+type Source interface {
+	Snapshot(ctx context.Context) (docker.Snapshot, error)
+	Events(ctx context.Context) <-chan docker.Event
+	Stats(ctx context.Context, id string) (docker.Usage, error)
+	Logs(ctx context.Context, id string, tail int) ([]string, error)
+	Do(ctx context.Context, action, id string) error
+}
