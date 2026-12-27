@@ -2,10 +2,10 @@
 const repo = "https://github.com/Ferhatmedtahar/pip";
 
 const moods = [
-  { name: "Calm", color: "#ff7b8a", text: "Everything is running." },
-  { name: "Worried", color: "#ff4f63", text: "A container crashed. Pip rushes over and stands on it until it's back." },
-  { name: "Busy", color: "#ff9a5c", text: "Something is restarting or unhealthy." },
-  { name: "Asleep", color: "#a184e0", text: "No Docker activity for a few minutes." },
+  { name: "Calm", img: "calm", color: "#ff7b8a", text: "Everything is running." },
+  { name: "Worried", img: "worried", color: "#ff4f63", text: "A container crashed. Pip rushes over and stays until it's back." },
+  { name: "Busy", img: "busy", color: "#ff9a5c", text: "Something is restarting or unhealthy." },
+  { name: "Asleep", img: "asleep", color: "#a184e0", text: "No Docker activity for a few minutes." },
 ];
 
 const ship = [
@@ -24,6 +24,10 @@ const ship = [
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Pip, an octopus for your Docker containers</title>
     <meta name="description" content="A little octopus deckhand that lives in your terminal and keeps an eye on your Docker containers." />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <meta name="theme-color" content="#0b1722" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Pixelify+Sans:wght@600;700&display=swap" rel="stylesheet" />
   </head>
@@ -35,12 +39,15 @@ const ship = [
         <a class="gh" href={repo}>View on GitHub</a>
       </header>
 
-      <img class="demo" src="/demo.gif" alt="Pip on a cargo ship. One container crashes and Pip turns red and rushes to it." width="800" height="352" />
+      <img class="demo" src="demo.gif" alt="Pip on a cargo ship. A container crashes, Pip rushes to it, then the networks, volumes, images and history views, and the seal and whale sailors." width="800" height="496" />
 
       <section>
         <h2>Install</h2>
         <pre><code>go install github.com/Ferhatmedtahar/pip/cmd/pipdock@latest</code></pre>
-        <p>Or grab a prebuilt binary from the <a href={`${repo}/releases`}>releases page</a>. Then run <code>pipdock</code>, or <code>pipdock --demo</code> to see it without Docker.</p>
+        <p>Or build it from source:</p>
+        <pre><code>git clone {repo}.git
+cd pip && make build</code></pre>
+        <p>Then run <code>pipdock</code>, or <code>pipdock --demo</code> to see it without Docker. Ready-made downloads will come with the first release.</p>
       </section>
 
       <section>
@@ -50,22 +57,33 @@ const ship = [
         </ul>
       </section>
 
-      <section>
-        <h2>Five views, like btop</h2>
-        <p>Press <code>1</code> to <code>5</code> to switch, and <code>/</code> to search in any of them.</p>
-        <ul class="views">
-          <li><b>Ship</b> Your containers on deck, Pip, and the list with cpu, memory and ports.</li>
-          <li><b>Networks</b> Which container sits on which network, with addresses and open ports. Pick one network to see it as a box with arrows to everything on it.</li>
-          <li><b>Volumes</b> Container, path inside, volume, and the folder on your machine, joined by arrows.</li>
-          <li><b>Images</b> Size, age and who uses each image. Press <code>P</code> to clear out dangling ones.</li>
-          <li><b>History</b> What crashed, restarted or got pulled in the last 24 hours, even while Pip wasn't open.</li>
-          <li><b>Logs</b> Press <code>l</code> on a container to follow its logs right inside Pip, with search.</li>
-        </ul>
+      <section id="try">
+        <h2>Try it right here</h2>
+        <p class="note">This is the real Pip, running in your browser with sample containers. Hover over anything, click a container, or use the buttons. Click the terminal first to use your keyboard.</p>
+        <div class="term">
+          <div class="bar"><span>pipdock --demo</span></div>
+          <div class="wrap"><div class="msg">Pip starts when you scroll here…</div><canvas tabindex="0" aria-label="Live Pip demo. Number keys 1 to 5 switch views, arrows pick, enter opens details, l opens logs, slash searches."></canvas></div>
+        </div>
+        <div class="keys">
+          <button data-key="1">Ship<kbd>1</kbd></button>
+          <button data-key="2">Networks<kbd>2</kbd></button>
+          <button data-key="3">Volumes<kbd>3</kbd></button>
+          <button data-key="4">Images<kbd>4</kbd></button>
+          <button data-key="5">History<kbd>5</kbd></button>
+        </div>
+        <div class="keys">
+          <button class="hot" data-do="crash">Crash a container</button>
+          <button data-key="down">Next<kbd>↓</kbd></button>
+          <button data-key="enter">Details<kbd>enter</kbd></button>
+          <button data-key="l">Logs<kbd>l</kbd></button>
+          <button data-key="c">Sailor<kbd>c</kbd></button>
+          <button data-key="esc">Back<kbd>esc</kbd></button>
+        </div>
       </section>
 
       <section>
         <h2>Pick your sailor</h2>
-        <img class="demo" src="/crew.png" alt="An octopus and a seal on the cargo ship, and a whale swimming beside it" width="1140" height="156" />
+        <img class="demo" src="crew.png" alt="An octopus and a seal on the cargo ship, and a whale swimming beside it" width="1140" height="156" />
         <p>An octopus in a sailor cap, a seal on deck, or a whale swimming beside the ship. Start with <code>pipdock --crew seal</code>, or press <code>c</code> while it runs to swap.</p>
       </section>
 
@@ -73,19 +91,25 @@ const ship = [
         <h2>Pip's moods</h2>
         <div class="moods">
           {moods.map((m) => (
-            <div style={`--c:${m.color}`}>
-              <b>{m.name}</b>
-              <span>{m.text}</span>
-            </div>
+            <figure>
+              <img src={`mood-${m.img}.png`} alt={`Pip ${m.name.toLowerCase()}`} width="136" height="112" />
+              <figcaption>
+                <b style={`color:${m.color}`}>{m.name}</b>
+                <span>{m.text}</span>
+              </figcaption>
+            </figure>
           ))}
         </div>
       </section>
 
       <section>
         <h2>Keep it in a corner</h2>
-        <pre><code>tmux split-window -h -l 64 pipdock</code></pre>
-        <p>Hover over anything to see what it is. Click a container for its ports, networks, volumes, usage and recent logs, then restart, stop, read logs or open a shell. Press <code>U</code>, <code>D</code> or <code>R</code> to bring a whole compose project up, down or restart it. Everything that changes something asks first.</p>
+        <pre><code>tmux split-window -h -l 80 pipdock</code></pre>
+        <p>Pip needs at least 80 columns and 31 rows. Hover over anything to see what it is. Click a container for its base system, ports, networks, mounts and recent logs, then restart, stop, follow its logs or open a shell. Press <code>U</code>, <code>D</code> or <code>R</code> to bring a whole compose project up, down or restart it. Everything that changes or removes something asks first.</p>
       </section>
+
+      <script is:inline src="wasm_exec.js"></script>
+      <script is:inline src="demo.js"></script>
 
       <footer>MIT licensed · <a href={repo}>source</a></footer>
     </main>
@@ -144,12 +168,22 @@ const ship = [
   .ship { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
   .ship li { display: flex; flex-wrap: wrap; gap: 6px 14px; background: var(--panel); padding: 12px 16px; border-radius: 10px; }
   .ship span { color: var(--mute); }
-  .moods { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
-  .views { list-style: none; padding: 0; display: grid; gap: 10px; }
-  .views li { background: var(--panel); padding: 12px 16px; border-radius: 10px; }
-  .views b { display: block; color: #ffc861; }
-  .moods div { background: var(--panel); border-radius: 10px; padding: 14px 16px; border-top: 6px solid var(--c); }
-  .moods b { display: block; font-family: "Pixelify Sans", sans-serif; font-size: 20px; color: var(--c); }
-  .moods span { color: var(--mute); font-size: 15px; }
+  .moods { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 28px 20px; }
+  .moods figure { margin: 0; text-align: center; }
+  .moods img { width: 102px; height: auto; image-rendering: pixelated; }
+  .moods b { display: block; margin-top: 6px; font-family: "Pixelify Sans", sans-serif; font-size: 22px; }
+  .moods span { display: block; color: var(--mute); font-size: 15px; max-width: 24ch; margin: 2px auto 0; }
+  .note { color: var(--mute); margin: 0 0 16px; }
+  .term { border-radius: 12px; overflow: hidden; background: #0f1419; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px #24303a; }
+  .term .bar { background: #1b2028; padding: 7px 12px; text-align: center; font-size: 13px; color: #c5cdd6; }
+  .term .wrap { overflow-x: auto; padding: 4px 0; }
+  .term canvas { display: block; margin: 0 auto; outline: none; }
+  .term canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--coral); }
+  .term .msg { padding: 60px 20px; text-align: center; color: var(--mute); font-size: 14px; }
+  .keys { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .keys button { font: 600 15px "Pixelify Sans", sans-serif; color: var(--ink); background: var(--panel); border: 2px solid #22344a; border-radius: 9px; min-height: 42px; padding: 0 12px; cursor: pointer; }
+  .keys button:hover { border-color: #3a5878; }
+  .keys button.hot { background: #3a1820; border-color: #6b2a36; }
+  .keys kbd { font: 12px "JetBrains Mono", monospace; color: #ffd99a; margin-left: 6px; }
   footer { margin-top: 56px; color: var(--mute); font-size: 14px; }
 </style>

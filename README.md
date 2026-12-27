@@ -4,7 +4,7 @@ A little octopus deckhand that lives in a corner of your terminal and keeps an e
 
 Every running container is a shipping container on Pip's ship. When something crashes, Pip turns red, squirts ink and rushes over to it. When a new container starts, it drops onto the deck by parachute. When nothing happens for a while, Pip falls asleep.
 
-![Pip watching a few containers, one of them crashes](docs/demo.gif)
+![Pip on its cargo ship: a container crashes, then the networks, volumes, images and history views, and the seal and whale](docs/demo.gif)
 
 ## What's on the ship
 
@@ -21,7 +21,7 @@ Every running container is a shipping container on Pip's ship. When something cr
 
 ## Five views
 
-Press `1` to `5` (or click the names at the top) to switch views, like btop.
+Press `1` to `5` (or click the names at the top) to switch views.
 
 | View | What you see |
 | --- | --- |
@@ -69,7 +69,7 @@ go install github.com/Ferhatmedtahar/pip/cmd/pipdock@latest
 
 The binary lands in `$(go env GOPATH)/bin`, so make sure that folder is on your `PATH`.
 
-**Prebuilt binaries**: download the archive for your system from the [Releases](https://github.com/Ferhatmedtahar/pip/releases) page, unpack it and put `pipdock` somewhere on your `PATH`.
+**Prebuilt binaries** will be on the Releases page once the first version is tagged.
 
 **From source**:
 
@@ -110,7 +110,7 @@ tmux split-window -h -l 80 pipdock
 zellij run --floating -- pipdock
 ```
 
-Pip needs a terminal at least 80 columns wide and 31 rows tall. In a smaller one it shows your current size next to the size it needs, like btop does, and comes back as soon as you make the window bigger.
+Pip needs a terminal at least 80 columns wide and 31 rows tall. In a smaller one it shows your current size next to the size it needs, and comes back as soon as you make the window bigger.
 
 ### Keys and mouse
 
@@ -172,6 +172,8 @@ If Pip says it can't reach Docker, check that `docker ps` works for your user.
 
 ```
 cmd/pipdock        the command and its flags
+cmd/pipweb         the same demo compiled to WebAssembly for the website
+internal/config    the optional settings file
 internal/docker    Engine API client and the demo source
 internal/scene     the ship, the octopus and their animations
 internal/pixel     pixel buffer and half-block drawing
@@ -194,7 +196,14 @@ To look at frames without a terminal, the app tests can write rendered screens t
 PIP_SNAPSHOT=/tmp/pip go test ./internal/app -run TestSnapshots
 ```
 
-The website lives in `site`:
+The website lives in `site`. Its live demo is Pip itself compiled to WebAssembly, and its mood pictures and favicon are drawn from the real sprites:
+
+```sh
+make web     # rebuild site/public/pip.wasm and wasm_exec.js
+make art     # redraw the mood pictures and favicon
+```
+
+Then run the site:
 
 ```sh
 cd site

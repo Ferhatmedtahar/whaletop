@@ -553,3 +553,18 @@ func human(d time.Duration) string {
 	}
 	return fmt.Sprintf("%d days", int(d.Hours()/24))
 }
+
+// CrashAny crashes one running container, for the web demo's button.
+func (d *Demo) CrashAny() {
+	d.mu.Lock()
+	var id string
+	for _, c := range d.ctrs {
+		if c.State == Running && (id == "" || c.Service == "db") {
+			id = c.ID
+		}
+	}
+	d.mu.Unlock()
+	if id != "" {
+		d.crash(id, 137)
+	}
+}
