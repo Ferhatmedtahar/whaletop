@@ -29,13 +29,17 @@ type Container struct {
 	Service  string
 	Project  string
 	Image    string
+	ImageID  string
 	State    State
 	ExitCode int
 	Status   string
 	Created  time.Time
 	Ports    []string
+	Exposed  []string
 	Networks []string
+	IPs      map[string]string
 	Volumes  []string
+	Mounts   []Mount
 	Dir      string
 	Files    []string
 }
@@ -59,21 +63,113 @@ func (c Container) ProjectInfo() Project {
 	return Project{Name: c.Project, Dir: c.Dir, Files: c.Files}
 }
 
-type Volume struct {
+// Mount is a volume or a host folder mounted into a container.
+type Mount struct {
+	Type   string
 	Name   string
-	Driver string
+	Source string
+	Dest   string
+	RW     bool
+}
+
+type Volume struct {
+	Name       string
+	Driver     string
+	Mountpoint string
 }
 
 type Network struct {
-	Name   string
-	Driver string
+	ID       string
+	Name     string
+	Driver   string
+	Scope    string
+	Subnet   string
+	Gateway  string
+	Internal bool
+}
+
+// BuiltIn reports whether Docker made this network itself.
+func (n Network) BuiltIn() bool {
+	return n.Name == "bridge" || n.Name == "host" || n.Name == "none"
+}
+
+type Image struct {
+	ID      string
+	Tags    []string
+	Size    uint64
+	Created time.Time
+}
+
+func (i Image) Name() string {
+	for _, t := range i.Tags {
+		if t != "<none>:<none>" {
+			return t
+		}
+	}
+	return "<none>"
+}
+
+func (i Image) Dangling() bool { return i.Name() == "<none>" }
+
+func (i Image) Short() string {
+	id := strings.TrimPrefix(i.ID, "sha256:")
+	if len(id) > 12 {
+		id = id[:12]
+	}
+	return id
+}
+
+// Details is what Pip reads about one container when you open it.
+type Details struct {
+	Pid      int
+	Started  time.Time
+	Restarts int
+	Cmd      string
+	Platform string
+	OS       string
+}
+
+type PruneResult struct {
+	Count int
+	Space uint64
 }
 
 type Snapshot struct {
 	Containers []Container
-	Images     int
+	Images     []Image
 	Volumes    []Volume
 	Networks   []Network
+}
+
+// GuessOS reads the base system from an image name when nothing better is known.
+func GuessOS(image string) string {
+	image = strings.ToLower(image)
+	for _, h := range [][2]string{
+		{"alpine", "Alpine Linux"}, {"bookworm", "Debian 12"}, {"bullseye", "Debian 11"}, {"trixie", "Debian 13"},
+		{"noble", "Ubuntu 24.04"}, {"jammy", "Ubuntu 22.04"}, {"focal", "Ubuntu 20.04"},
+		{"distroless", "distroless"}, {"ubi", "Red Hat UBI"}, {"slim", "Debian (slim)"},
+	} {
+		if strings.Contains(image, h[0]) {
+			return h[1]
+		}
+	}
+	return ""
+}
+
+// Ago says how long ago t was, in a few characters.
+func Ago(t time.Time) string {
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return strconv.Itoa(int(d.Minutes())) + "m ago"
+	case d < 48*time.Hour:
+		return strconv.Itoa(int(d.Hours())) + "h ago"
+	case d < 60*24*time.Hour:
+		return strconv.Itoa(int(d.Hours()/24)) + "d ago"
+	}
+	return strconv.Itoa(int(d.Hours()/24/30)) + "mo ago"
 }
 
 type Usage struct {

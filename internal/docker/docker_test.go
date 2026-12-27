@@ -2,6 +2,7 @@ package docker
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"reflect"
 	"testing"
 )
@@ -61,5 +62,25 @@ func TestDemoCompose(t *testing.T) {
 	}
 	if err := d.Compose(ctx, Project{Name: "blog"}, "up"); err != nil || count("blog") != 2 {
 		t.Fatalf("up: err %v, %d running", err, count("blog"))
+	}
+}
+
+func TestParseOSRelease(t *testing.T) {
+	s := "NAME=\"Alpine Linux\"\nID=alpine\nVERSION_ID=3.20.3\nPRETTY_NAME=\"Alpine Linux v3.20\"\n"
+	if got := parseOSRelease(s); got != "Alpine Linux v3.20" {
+		t.Errorf("got %q", got)
+	}
+	if got := parseOSRelease("NAME=Debian\nVERSION_ID=12\n"); got != "Debian 12" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestPruneResult(t *testing.T) {
+	out := map[string]json.RawMessage{
+		"ImagesDeleted":  json.RawMessage(`[{"Untagged":"a"},{"Deleted":"sha256:1"},{"Deleted":"sha256:2"}]`),
+		"SpaceReclaimed": json.RawMessage(`2048`),
+	}
+	if r := pruneResult(out); r.Count != 2 || r.Space != 2048 {
+		t.Errorf("got %+v", r)
 	}
 }

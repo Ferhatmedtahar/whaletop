@@ -51,6 +51,17 @@ const ship = [
       </section>
 
       <section>
+        <h2>Four views, like btop</h2>
+        <p>Press <code>1</code> to <code>4</code> to switch.</p>
+        <ul class="views">
+          <li><b>Ship</b> Your containers on deck, Pip, and the list with cpu, memory and ports.</li>
+          <li><b>Networks</b> Which container sits on which network, with addresses and open ports. Pick one network to see it as a box with arrows to everything on it.</li>
+          <li><b>Volumes</b> Container, path inside, volume, and the folder on your machine, joined by arrows.</li>
+          <li><b>Images</b> Size, age and who uses each image. Press <code>P</code> to clear out dangling ones.</li>
+        </ul>
+      </section>
+
+      <section>
         <h2>Pick your sailor</h2>
         <img class="demo" src="/crew.png" alt="An octopus and a seal on the cargo ship, and a whale swimming beside it" width="1140" height="156" />
         <p>An octopus in a sailor cap, a seal on deck, or a whale swimming beside the ship. Start with <code>pipdock --crew seal</code>, or press <code>c</code> while it runs to swap.</p>
@@ -132,6 +143,9 @@ const ship = [
   .ship li { display: flex; flex-wrap: wrap; gap: 6px 14px; background: var(--panel); padding: 12px 16px; border-radius: 10px; }
   .ship span { color: var(--mute); }
   .moods { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .views { list-style: none; padding: 0; display: grid; gap: 10px; }
+  .views li { background: var(--panel); padding: 12px 16px; border-radius: 10px; }
+  .views b { display: block; color: #ffc861; }
   .moods div { background: var(--panel); border-radius: 10px; padding: 14px 16px; border-top: 6px solid var(--c); }
   .moods b { display: block; font-family: "Pixelify Sans", sans-serif; font-size: 20px; color: var(--c); }
   .moods span { color: var(--mute); font-size: 15px; }

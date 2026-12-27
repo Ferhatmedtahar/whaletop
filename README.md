@@ -19,6 +19,19 @@ Every running container is a shipping container on Pip's ship. When something cr
 | Small ships on the horizon | Your other compose projects, with a red light if something crashed there |
 | Pip | The mood of the whole ship |
 
+## Four views
+
+Press `1` to `4` (or click the names at the top) to switch views, like btop.
+
+| View | What you see |
+| --- | --- |
+| `1` ship | The ship, Pip and the container list for one compose project |
+| `2` networks | Every container as a row and every network as a line, with a dot where they meet, plus each container's address and open ports. Pick one network on the left to see it as a box with arrows down to each container on it, its subnet, gateway and whether containers can find each other by name |
+| `3` volumes | Each container, the path inside it, the volume or host folder behind it, and where that lives on your machine. Unused volumes are listed too |
+| `4` images | Every image with its size, age and the containers that use it, with dangling images marked |
+
+Open a container's details on the ship to see its base system (read from `/etc/os-release` inside it), platform, process ID, command, every network address, ports and mounts.
+
 ## The crew
 
 Pip can be one of three sailors. Pick one with `--crew`, or press `c` while Pip runs to swap.
@@ -92,19 +105,22 @@ tmux split-window -h -l 80 pipdock
 zellij run --floating -- pipdock
 ```
 
-Pip needs a terminal at least 80 columns wide and 30 rows tall. In a smaller one it shows your current size next to the size it needs, like btop does, and comes back as soon as you make the window bigger.
+Pip needs a terminal at least 80 columns wide and 31 rows tall. In a smaller one it shows your current size next to the size it needs, like btop does, and comes back as soon as you make the window bigger.
 
 ### Keys and mouse
 
 | Key | What it does |
 | --- | --- |
-| `↑` `↓` or `j` `k` | Pick a container |
+| `1` `2` `3` `4` | Ship, networks, volumes, images |
+| `↑` `↓` or `j` `k` | Pick a container, network, volume or image |
 | `tab` `[` `]` | Switch to another compose project |
 | `enter` | Open details for the picked container |
 | `r` | Restart (or start, if it's stopped) |
 | `s` | Stop or start |
 | `l` | Open the logs in `less` |
 | `x` | Open a shell inside the container |
+| `del` | Remove the picked container, network, volume or image |
+| `P` | Prune: stopped containers, unused networks, unused volumes or dangling images, for the view you're on |
 | `U` | `docker compose up -d` for this project |
 | `D` | `docker compose down` for this project |
 | `R` | `docker compose restart` for this project |
@@ -114,7 +130,7 @@ Pip needs a terminal at least 80 columns wide and 30 rows tall. In a smaller one
 
 With the mouse you can hover over a container, flag, barrel or Pip to see what it is, click a container to open its details, and click Pip to say hi.
 
-Every action that changes something asks `y / n` first: restart, stop, start and the three project actions. Nothing else changes your containers.
+Every action that changes something asks `y / n` first: restart, stop, start, remove, prune and the three project actions. Pip won't offer to remove a network, volume or image that a container still uses, and it never deletes a folder from your machine. Removing or pruning volumes deletes their data for good, so that question is shown in red.
 
 ## Requirements
 
@@ -130,6 +146,7 @@ If Pip says it can't reach Docker, check that `docker ps` works for your user.
 - **Pixels from text.** The scene is drawn into a small pixel buffer. Each terminal cell shows two pixels stacked on top of each other with the `▀` character: the top pixel is the text color and the bottom one is the background color.
 - **Bubble Tea** runs the screen at 15 frames a second and handles keys and mouse.
 - **Compose without parsing YAML.** Projects are grouped by the `com.docker.compose.project` label. The working folder and compose files come from the other Compose labels and are handed to `docker compose -p <project>`.
+- **Base system.** Pip reads `/etc/os-release` from the container through the Engine API's archive endpoint, the same way `docker cp` does. When that file isn't there it guesses from the image tag, such as `-alpine`.
 - **Crashes vs. stops.** A container that exits with code 0 or 143, or that you stopped yourself, counts as stopped. Any other exit code counts as a crash.
 
 ```

@@ -16,7 +16,7 @@ const sceneRows = scene.Height / 2
 
 const (
 	minW = 80
-	minH = sceneRows + 10
+	minH = sceneRows + 11
 )
 
 func (m *Model) View() tea.View {
@@ -40,7 +40,21 @@ func (m *Model) Render() *grid.Grid {
 	case w < minW || h < minH:
 		m.drawSmall(g)
 	default:
-		m.drawFull(g)
+		m.drawHeader(g)
+		switch m.tab {
+		case 1:
+			m.drawNetworks(g)
+		case 2:
+			m.drawVolumes(g)
+		case 3:
+			m.drawImages(g)
+		default:
+			m.drawShip(g)
+		}
+		m.drawFooter(g)
+		if m.tab != 0 && m.hover != nil && m.confirm == nil {
+			m.drawTip(g)
+		}
 	}
 	return g
 }
@@ -65,16 +79,59 @@ func (m *Model) countsIn(project string) (up, down int) {
 }
 
 func (m *Model) drawHeader(g *grid.Grid) {
-	x := g.Text(1, 0, "pip", grid.Style{Fg: cCoral, Bold: true}, 0) + 2
+	x := g.Text(1, 0, "pip", grid.Style{Fg: cCoral, Bold: true}, 0) + 1
 	if m.opts.Demo {
-		x = g.Text(x, 0, "demo", st(cDim), 0) + 2
+		x = g.Text(x, 0, "demo", st(cDim), 0) + 1
+	}
+	for i, name := range tabNames {
+		x0 := x
+		if i == m.tab {
+			x = g.Text(x, 0, fmt.Sprintf(" %d %s ", i+1, name), grid.Style{Fg: cBright, Bg: cSel, Bold: true}, 0)
+			g.Put(x0+1, 0, rune('1'+i), grid.Style{Fg: cAmber, Bg: cSel, Bold: true})
+		} else {
+			hov := m.hover != nil && m.hover.kind == "view" && m.hover.id == fmt.Sprint(i)
+			col := cDim
+			if hov {
+				col = cBright
+			}
+			g.Put(x+1, 0, rune('1'+i), st(cAmber))
+			x = g.Text(x+3, 0, name, st(col), 0) + 1
+		}
+		m.regions = append(m.regions, region{"view", fmt.Sprint(i), x0, 0, x - 1, 0})
 	}
 	up, down := m.counts()
-	right := fmt.Sprintf("%d up  %d crashed  %d images  %d volumes  %d networks", up, down, m.snap.Images, len(m.snap.Volumes), len(m.snap.Networks))
-	if g.W < 100 {
-		right = fmt.Sprintf("%d up  %d crashed  %d img", up, down, m.snap.Images)
+	if m.tab != 0 {
+		up, down = m.countsAll()
 	}
-	limit := g.W - len([]rune(right)) - 3
+	var right string
+	switch {
+	case g.W >= 120:
+		right = fmt.Sprintf("%d up  %d crashed  %d images  %d volumes  %d networks", up, down, len(m.snap.Images), len(m.snap.Volumes), len(m.snap.Networks))
+	case g.W >= x+24:
+		right = fmt.Sprintf("%d up  %d crashed", up, down)
+	default:
+		return
+	}
+	x = g.W - 1 - len([]rune(right))
+	g.Text(x, 0, right, st(cDim), 0)
+	g.Text(x, 0, fmt.Sprintf("%d up", up), st(cGreen), 0)
+	if down > 0 {
+		g.Text(x+len(fmt.Sprintf("%d up  ", up)), 0, fmt.Sprintf("%d crashed", down), st(cRed), 0)
+	}
+}
+
+func (m *Model) countsAll() (up, down int) {
+	for _, p := range m.order {
+		u, d := m.countsIn(p)
+		up, down = up+u, down+d
+	}
+	return
+}
+
+func (m *Model) drawProjects(g *grid.Grid, y int) {
+	x := 1
+	g.Text(x, y, "ships", st(cFaint), 0)
+	x += 7
 	for _, p := range m.order {
 		pu, pd := m.countsIn(p)
 		dot := cDim
@@ -85,50 +142,41 @@ func (m *Model) drawHeader(g *grid.Grid) {
 			dot = cGreen
 		}
 		name := projectName(p)
-		if x+len(name)+4 > limit {
-			g.Text(x, 0, "…", st(cDim), 0)
+		if x+len(name)+4 > g.W-1 {
+			g.Text(x, y, "…", st(cDim), 0)
 			break
 		}
 		x0 := x
 		if p == m.cur {
-			x = g.Text(x, 0, " ● "+name+" ", grid.Style{Fg: cBright, Bg: cSel, Bold: true}, 0)
-			g.Put(x0+1, 0, '●', grid.Style{Fg: dot, Bg: cSel})
+			x = g.Text(x, y, " ● "+name+" ", grid.Style{Fg: cBright, Bg: cSel, Bold: true}, 0)
+			g.Put(x0+1, y, '●', grid.Style{Fg: dot, Bg: cSel})
 		} else {
-			g.Put(x+1, 0, '●', st(dot))
-			x = g.Text(x+3, 0, name, st(cFg), 0) + 1
+			g.Put(x+1, y, '●', st(dot))
+			x = g.Text(x+3, y, name, st(cFg), 0) + 1
 		}
-		m.regions = append(m.regions, region{"tab", p, x0, 0, x - 1, 0})
+		m.regions = append(m.regions, region{"tab", p, x0, y, x - 1, y})
 		x++
-	}
-	x = g.W - 1 - len([]rune(right))
-	g.Text(x, 0, right, st(cDim), 0)
-	g.Text(x, 0, fmt.Sprintf("%d up", up), st(cGreen), 0)
-	if down > 0 {
-		g.Text(x+len(fmt.Sprintf("%d up  ", up)), 0, fmt.Sprintf("%d crashed", down), st(cRed), 0)
 	}
 }
 
-func (m *Model) drawFull(g *grid.Grid) {
-	m.drawHeader(g)
+func (m *Model) drawShip(g *grid.Grid) {
 	sw := g.W - 2
 	if m.canvas == nil || m.canvas.W != sw {
 		m.canvas = pixel.New(sw, scene.Height)
 	}
 	in := m.sceneInput()
 	regs := m.scene.Draw(m.canvas, in)
-	m.canvas.Draw(g, 1, 1)
+	m.canvas.Draw(g, 1, 2)
 	for _, r := range regs {
-		kind := r.Kind
-		m.regions = append(m.regions, region{kind, r.ID, 1 + r.X0, 1 + r.Y0/2, 1 + r.X1, 1 + r.Y1/2})
+		m.regions = append(m.regions, region{r.Kind, r.ID, 1 + r.X0, 2 + r.Y0/2, 1 + r.X1, 2 + r.Y1/2})
 	}
-
-	top := 2 + sceneRows
+	m.drawProjects(g, 1)
+	top := 3 + sceneRows
 	rows := g.H - top - 2
 	m.drawList(g, top, rows)
-	m.drawFooter(g)
 	if m.panel != "" {
 		m.drawPanel(g)
-	} else if m.hover != nil {
+	} else if m.hover != nil && m.confirm == nil {
 		m.drawTip(g)
 	}
 }
@@ -225,7 +273,11 @@ func (m *Model) drawFooter(g *grid.Grid) {
 		if ask == "" {
 			ask = strings.ToUpper(m.confirm.action[:1]) + m.confirm.action[1:] + " " + m.confirm.name + "?"
 		}
-		x := g.Text(1, y, ask+" ", grid.Style{Fg: cAmber, Bold: true}, g.W-18)
+		col := cAmber
+		if m.confirm.danger {
+			col = cRed
+		}
+		x := g.Text(1, y, ask+" ", grid.Style{Fg: col, Bold: true}, g.W-18)
 		x0 := x
 		x = g.Text(x, y, "[y] yes", grid.Style{Fg: cBright, Bg: cSel}, 0)
 		m.regions = append(m.regions, region{"btn", "yes", x0, y, x - 1, y})
@@ -239,10 +291,15 @@ func (m *Model) drawFooter(g *grid.Grid) {
 		g.Text(1, y, m.note, st(col), g.W-2)
 		return
 	}
-	keys := [][2]string{{"↑↓", "select"}, {"enter", "details"}, {"r", "restart"}, {"s", "stop/start"}, {"l", "logs"}, {"x", "shell"}, {"tab", "next ship"}, {"U D R", "project up/down/restart"}, {"c", "crew"}, {"q", "quit"}}
+	keys := map[int][][2]string{
+		0: {{"↑↓", "select"}, {"enter", "details"}, {"r", "restart"}, {"s", "stop/start"}, {"del", "remove"}, {"l", "logs"}, {"x", "shell"}, {"tab", "next ship"}, {"P", "prune stopped"}, {"U D R", "project up/down/restart"}, {"c", "crew"}, {"q", "quit"}},
+		1: {{"↑↓", "pick network"}, {"1-4", "views"}, {"del", "remove"}, {"P", "prune unused"}, {"click", "a container for details"}, {"q", "quit"}},
+		2: {{"↑↓", "select"}, {"1-4", "views"}, {"del", "remove volume"}, {"P", "prune unused"}, {"q", "quit"}},
+		3: {{"↑↓", "select"}, {"1-4", "views"}, {"del", "remove image"}, {"P", "prune dangling"}, {"q", "quit"}},
+	}[m.tab]
 	x := 1
 	for _, k := range keys {
-		if x+len(k[0])+len(k[1])+3 > g.W {
+		if x+len([]rune(k[0]))+len(k[1])+3 > g.W {
 			break
 		}
 		x = g.Text(x, y, k[0], st(cFg), 0)
@@ -296,7 +353,7 @@ func (m *Model) drawTip(g *grid.Grid) {
 		title, tcol = projectName(h.id), cBright
 		up, down := m.countsIn(h.id)
 		lines = [][2]string{{"running", fmt.Sprint(up)}, {"crashed", fmt.Sprint(down)}, {"", "click to sail over"}}
-	case "tab":
+	case "tab", "view", "pick":
 		return
 	case "vol":
 		title, tcol = "volume", grid.Hex("#d6a46a")
@@ -364,46 +421,76 @@ func (m *Model) drawPanel(g *grid.Grid) {
 		m.panel = ""
 		return
 	}
-	w := min(70, g.W-4)
-	h := 9 + len(m.logs)
-	for _, ok := range []bool{len(c.Ports) > 0, len(c.Networks) > 0, len(c.Volumes) > 0} {
-		if ok {
-			h++
+	type kv struct {
+		k, v string
+		col  grid.Color
+	}
+	var info []kv
+	add := func(k, v string, col grid.Color) {
+		if v != "" {
+			info = append(info, kv{k, v, col})
 		}
 	}
-	if _, ok := m.usage[c.ID]; ok {
-		h++
+	d, hasD := m.details[c.ID]
+	add("status", "● "+shortStatus(c), stateColor(c.State))
+	add("image", c.Image, cFg)
+	if hasD {
+		sys := d.OS
+		if d.Platform != "" {
+			sys = strings.TrimSpace(sys + "  " + d.Platform)
+		}
+		add("system", sys, cFg)
+		if d.Pid > 0 {
+			add("pid", fmt.Sprint(d.Pid), cFg)
+		}
+		add("command", d.Cmd, cDim)
+		if d.Restarts > 0 {
+			add("restarts", fmt.Sprint(d.Restarts), cAmber)
+		}
 	}
-	h = min(h, g.H-2)
+	add("created", c.Created.Format("Jan 2 15:04"), cFg)
+	ports := strings.Join(c.Ports, "  ")
+	if len(c.Exposed) > 0 {
+		ports = strings.TrimSpace(ports + "  inside only: " + strings.Join(c.Exposed, " "))
+	}
+	add("ports", ports, cFg)
+	var nets []string
+	for _, n := range c.Networks {
+		if ip := c.IPs[n]; ip != "" {
+			n += " " + ip
+		}
+		nets = append(nets, n)
+	}
+	add("networks", strings.Join(nets, " · "), cFg)
+	var mounts []string
+	for _, mt := range c.Mounts {
+		src := mt.Name
+		if mt.Type == "bind" {
+			src = mt.Source
+		}
+		mounts = append(mounts, src+" → "+mt.Dest)
+	}
+	add("mounts", strings.Join(mounts, " · "), cFg)
+	if u, ok := m.usage[c.ID]; ok {
+		add("usage", fmt.Sprintf("%.1f%% cpu · %s memory", u.CPU, docker.FormatBytes(u.Mem)), cFg)
+	}
+
+	w := min(76, g.W-4)
+	h := min(len(info)+6+len(m.logs), g.H-2)
 	x, y := (g.W-w)/2, 1
 	m.box(g, x, y, w, h, c.Name, m.colorOf(c))
 	m.regions = append(m.regions, region{"panel", "", x, y, x + w - 1, y + h - 1})
 	row := y + 1
-	line := func(k, v string, col grid.Color) {
+	for _, l := range info {
 		if row >= y+h-3 {
-			return
+			break
 		}
-		g.Text(x+2, row, k, grid.Style{Fg: cDim, Bg: cPanel}, 0)
-		g.Text(x+12, row, v, grid.Style{Fg: col, Bg: cPanel}, w-14)
+		g.Text(x+2, row, l.k, grid.Style{Fg: cDim, Bg: cPanel}, 0)
+		g.Text(x+12, row, l.v, grid.Style{Fg: l.col, Bg: cPanel}, w-14)
 		row++
 	}
-	line("status", "● "+shortStatus(c), stateColor(c.State))
-	line("image", c.Image, cFg)
-	line("created", c.Created.Format("Jan 2 15:04"), cFg)
-	if len(c.Ports) > 0 {
-		line("ports", strings.Join(c.Ports, "  "), cFg)
-	}
-	if len(c.Networks) > 0 {
-		line("networks", strings.Join(c.Networks, ", "), cFg)
-	}
-	if len(c.Volumes) > 0 {
-		line("volumes", strings.Join(c.Volumes, ", "), cFg)
-	}
-	if u, ok := m.usage[c.ID]; ok {
-		line("usage", fmt.Sprintf("%.1f%% cpu · %s memory", u.CPU, docker.FormatBytes(u.Mem)), cFg)
-	}
 	row++
-	if row < y+h-3 {
+	if row < y+h-3 && len(m.logs) > 0 {
 		g.Text(x+2, row, "recent logs", grid.Style{Fg: cDim, Bg: cPanel}, 0)
 		row++
 	}
@@ -414,10 +501,9 @@ func (m *Model) drawPanel(g *grid.Grid) {
 		g.Text(x+2, row, l, grid.Style{Fg: cFg, Bg: cPanel}, w-4)
 		row++
 	}
-	running := c.State == docker.Running || c.State == docker.Unhealthy || c.State == docker.Restarting
-	btns := [][2]string{{"r", "restart"}, {"s", "stop"}, {"l", "logs"}, {"x", "shell"}, {"close", "close"}}
-	if !running {
-		btns = [][2]string{{"r", "start"}, {"l", "logs"}, {"close", "close"}}
+	btns := [][2]string{{"r", "restart"}, {"s", "stop"}, {"del", "remove"}, {"l", "logs"}, {"x", "shell"}, {"close", "close"}}
+	if !running(c) {
+		btns = [][2]string{{"r", "start"}, {"del", "remove"}, {"l", "logs"}, {"close", "close"}}
 	}
 	bx, by := x+2, y+h-2
 	for _, b := range btns {
@@ -437,7 +523,6 @@ func (m *Model) drawPanel(g *grid.Grid) {
 		bx += 3
 	}
 }
-
 func (m *Model) drawSmall(g *grid.Grid) {
 	lines := 5
 	pw, ph := m.scene.MiniSize()

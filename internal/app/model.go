@@ -60,11 +60,19 @@ type Model struct {
 	cur      string
 	order    []string
 	projects map[string]docker.Project
+
+	tab     int
+	netSel  int
+	volSel  int
+	imgSel  int
+	details map[string]docker.Details
 }
 
+var tabNames = []string{"ship", "networks", "volumes", "images"}
+
 type pending struct {
-	action, id, name, ask string
-	project               bool
+	action, id, name, ask, kind string
+	project, danger             bool
 }
 
 type region struct {
@@ -88,7 +96,16 @@ type (
 		action, name string
 		err          error
 	}
-	execMsg struct{ err error }
+	execMsg    struct{ err error }
+	detailsMsg struct {
+		id string
+		d  docker.Details
+	}
+	pruneMsg struct {
+		kind string
+		r    docker.PruneResult
+		err  error
+	}
 )
 
 func New(ctx context.Context, src Source, opts Options) *Model {
@@ -108,7 +125,9 @@ func New(ctx context.Context, src Source, opts Options) *Model {
 		manual: map[string]bool{},
 		colors: map[string]int{},
 		last:   time.Now(),
-		cur:    "\x00",
+
+		details: map[string]docker.Details{},
+		cur:     "\x00",
 
 		projects: map[string]docker.Project{},
 	}
@@ -258,6 +277,21 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case doneMsg:
 		if msg.err != nil {
 			m.say(msg.action+" "+msg.name+" failed: "+msg.err.Error(), 2)
+		} else if msg.action == "remove" {
+			m.say("removed "+msg.name, 0)
+		}
+		return m, m.fetchSnapshot()
+	case detailsMsg:
+		m.details[msg.id] = msg.d
+	case pruneMsg:
+		if msg.err != nil {
+			m.say("prune failed: "+msg.err.Error(), 2)
+		} else {
+			s := fmt.Sprintf("pruned %d %s", msg.r.Count, plural(msg.r.Count, msg.kind))
+			if msg.r.Space > 0 {
+				s += ", freed " + docker.FormatBytes(msg.r.Space)
+			}
+			m.say(s, 0)
 		}
 		return m, m.fetchSnapshot()
 	case execMsg:
@@ -344,6 +378,14 @@ func (m *Model) onKey(k string) (tea.Model, tea.Cmd) {
 	if m.confirm != nil {
 		p := m.confirm
 		m.confirm = nil
+		if (k == "y" || k == "enter") && p.action == "remove" {
+			m.say("removing "+p.name+"…", 0)
+			return m, m.remove(p.kind, p.id, p.name)
+		}
+		if (k == "y" || k == "enter") && p.action == "prune" {
+			m.say("pruning…", 0)
+			return m, m.prune(p.kind)
+		}
 		if (k == "y" || k == "enter") && p.project {
 			pr := m.projects[p.id]
 			m.say(map[string]string{"up": "starting ", "down": "taking down ", "restart": "restarting "}[p.action]+pr.Name+"…", 0)
@@ -357,10 +399,39 @@ func (m *Model) onKey(k string) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	n := len(m.visible())
 	switch k {
 	case "q", "ctrl+c":
 		return m, tea.Quit
+	case "1", "2", "3", "4":
+		m.setTab(int(k[0] - '1'))
+		return m, nil
+	case "delete", "backspace":
+		m.askRemove()
+		return m, nil
+	case "P", "shift+p":
+		m.askPrune()
+		return m, nil
+	case "c":
+		m.nextCrew()
+		return m, nil
+	}
+	if m.tab != 0 {
+		switch k {
+		case "down", "j":
+			m.moveSel(1)
+		case "up", "k":
+			m.moveSel(-1)
+		case "tab", "right", "]":
+			m.setTab((m.tab + 1) % len(tabNames))
+		case "shift+tab", "left", "[":
+			m.setTab((m.tab + len(tabNames) - 1) % len(tabNames))
+		case "esc":
+			m.setTab(0)
+		}
+		return m, nil
+	}
+	n := len(m.visible())
+	switch k {
 	case "esc":
 		m.panel = ""
 	case "down", "j":
@@ -375,8 +446,6 @@ func (m *Model) onKey(k string) (tea.Model, tea.Cmd) {
 		m.switchProject(1)
 	case "shift+tab", "[", "left":
 		m.switchProject(-1)
-	case "c":
-		m.nextCrew()
 	case "U", "shift+u", "D", "shift+d", "R", "shift+r":
 		m.askProject(strings.ToLower(k[len(k)-1:]))
 	case "enter":
@@ -412,7 +481,17 @@ func (m *Model) open(id string) tea.Cmd {
 			m.sel = i
 		}
 	}
-	return m.fetchLogs(id)
+	return tea.Batch(m.fetchLogs(id), m.fetchDetails(id))
+}
+
+func (m *Model) fetchDetails(id string) tea.Cmd {
+	return func() tea.Msg {
+		d, err := m.src.Inspect(m.ctx, id)
+		if err != nil {
+			return nil
+		}
+		return detailsMsg{id, d}
+	}
 }
 
 func (m *Model) action(k string, c docker.Container) tea.Cmd {
@@ -465,14 +544,22 @@ func (m *Model) onClick(x, y int) (tea.Model, tea.Cmd) {
 	switch r.kind {
 	case "octo":
 		m.scene.Wave()
+	case "view":
+		m.setTab(int(r.id[0] - '0'))
+	case "pick":
+		m.pick(r.id)
 	case "tab", "ship":
 		m.cur, m.sel, m.panel = r.id, 0, ""
 	case "box", "row":
+		m.tab = 0
 		return m, m.open(r.id)
 	case "btn":
 		if r.id == "close" {
 			m.panel = ""
 			return m, nil
+		}
+		if r.id == "del" {
+			return m.onKey("delete")
 		}
 		return m.onKey(r.id)
 	}
@@ -679,4 +766,189 @@ func (m *Model) nextCrew() {
 	m.opts.Crew = scene.Crew[(i+1)%len(scene.Crew)]
 	m.scene.SetCharacter(m.opts.Crew)
 	m.say("the "+m.opts.Crew+" takes the helm", 0)
+}
+
+func plural(n int, kind string) string {
+	if kind == "" {
+		kind = "item"
+	}
+	if n == 1 {
+		return kind
+	}
+	return kind + "s"
+}
+
+func (m *Model) setTab(t int) {
+	if t < 0 || t >= len(tabNames) {
+		return
+	}
+	m.tab, m.panel, m.hover, m.confirm = t, "", nil, nil
+}
+
+func (m *Model) moveSel(step int) {
+	wrap := func(v, n int) int {
+		if n == 0 {
+			return 0
+		}
+		return (v + step + n) % n
+	}
+	switch m.tab {
+	case 1:
+		m.netSel = wrap(m.netSel, len(m.netList())+1)
+	case 2:
+		m.volSel = wrap(m.volSel, len(m.volRows()))
+	case 3:
+		m.imgSel = wrap(m.imgSel, len(m.snap.Images))
+	}
+}
+
+func (m *Model) pick(id string) {
+	i, _ := strconv.Atoi(id)
+	switch m.tab {
+	case 1:
+		m.netSel = i
+	case 2:
+		m.volSel = i
+	case 3:
+		m.imgSel = i
+	}
+}
+
+func (m *Model) remove(kind, id, name string) tea.Cmd {
+	if kind == "container" {
+		m.manual[id] = true
+		if m.panel == id {
+			m.panel = ""
+		}
+	}
+	return func() tea.Msg {
+		return doneMsg{"remove", name, m.src.Remove(m.ctx, kind, id)}
+	}
+}
+
+func (m *Model) prune(kind string) tea.Cmd {
+	return func() tea.Msg {
+		r, err := m.src.Prune(m.ctx, kind)
+		return pruneMsg{kind, r, err}
+	}
+}
+
+func running(c docker.Container) bool {
+	return c.State == docker.Running || c.State == docker.Unhealthy || c.State == docker.Restarting
+}
+
+func (m *Model) askRemove() {
+	ask := func(kind, id, name, q string, danger bool) {
+		m.confirm = &pending{action: "remove", kind: kind, id: id, name: name, ask: q, danger: danger}
+	}
+	switch m.tab {
+	case 0:
+		c, ok := m.target()
+		if !ok {
+			return
+		}
+		q := "Remove " + c.Label() + "? Its volumes stay."
+		if running(c) {
+			q = "Stop and remove " + c.Label() + "? Its volumes stay."
+		}
+		ask("container", c.ID, c.Label(), q, false)
+	case 1:
+		nets := m.netList()
+		if m.netSel == 0 || m.netSel > len(nets) {
+			m.say("pick a network on the left first", 1)
+			return
+		}
+		n := nets[m.netSel-1]
+		if n.BuiltIn() {
+			m.say(n.Name+" is built into docker and can't be removed", 1)
+			return
+		}
+		if users := m.membersOf(n.Name); len(users) > 0 {
+			m.say(n.Name+" is in use by "+labels(users)+". remove those containers first", 1)
+			return
+		}
+		ask("network", n.ID, n.Name, "Remove network "+n.Name+"?", false)
+	case 2:
+		rows := m.volRows()
+		if m.volSel >= len(rows) {
+			return
+		}
+		r := rows[m.volSel]
+		switch {
+		case r.mount.Type == "bind":
+			m.say("that's a folder on your machine. pip won't delete it", 1)
+		case r.ctr != nil:
+			m.say(r.mount.Name+" is in use by "+r.ctr.Label()+". remove that container first", 1)
+		default:
+			ask("volume", r.mount.Name, r.mount.Name, "Delete volume "+r.mount.Name+" and all the data in it for good?", true)
+		}
+	case 3:
+		if m.imgSel >= len(m.snap.Images) {
+			return
+		}
+		im := m.snap.Images[m.imgSel]
+		if users := m.imageUsers(im); len(users) > 0 {
+			m.say(im.Name()+" is used by "+labels(users)+". remove those containers first", 1)
+			return
+		}
+		ask("image", im.ID, im.Name(), fmt.Sprintf("Remove image %s (%s)?", im.Name(), docker.FormatBytes(im.Size)), false)
+	}
+}
+
+func (m *Model) askPrune() {
+	var names []string
+	var kind, what string
+	var space uint64
+	danger := false
+	switch m.tab {
+	case 0:
+		kind, what = "container", "stopped container"
+		for _, c := range m.snap.Containers {
+			if c.State == docker.Stopped || c.State == docker.Crashed || c.State == docker.Created {
+				names = append(names, c.Label())
+			}
+		}
+	case 1:
+		kind, what = "network", "unused network"
+		for _, n := range m.netList() {
+			if !n.BuiltIn() && len(m.membersOf(n.Name)) == 0 {
+				names = append(names, n.Name)
+			}
+		}
+	case 2:
+		kind, what, danger = "volume", "unused volume", true
+		for _, r := range m.volRows() {
+			if r.ctr == nil && r.mount.Type == "volume" {
+				names = append(names, r.mount.Name)
+			}
+		}
+	case 3:
+		kind, what = "image", "dangling image"
+		for _, im := range m.snap.Images {
+			if im.Dangling() && len(m.imageUsers(im)) == 0 {
+				names = append(names, im.Short())
+				space += im.Size
+			}
+		}
+	}
+	if len(names) == 0 {
+		m.say("no "+what+"s to prune", 0)
+		return
+	}
+	q := fmt.Sprintf("Remove %d %s (%s)?", len(names), plural(len(names), what), strings.Join(names, ", "))
+	if space > 0 {
+		q = fmt.Sprintf("Remove %d %s to free %s?", len(names), plural(len(names), what), docker.FormatBytes(space))
+	}
+	if danger {
+		q = fmt.Sprintf("Delete %d %s (%s) and all their data for good?", len(names), plural(len(names), what), strings.Join(names, ", "))
+	}
+	m.confirm = &pending{action: "prune", kind: kind, name: what, ask: q, danger: danger}
+}
+
+func labels(cs []docker.Container) string {
+	var out []string
+	for _, c := range cs {
+		out = append(out, c.Label())
+	}
+	return strings.Join(out, ", ")
 }

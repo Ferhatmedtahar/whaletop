@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"archive/tar"
 	"bufio"
 	"bytes"
 	"context"
@@ -119,6 +120,7 @@ type apiContainer struct {
 	ID      string `json:"Id"`
 	Names   []string
 	Image   string
+	ImageID string
 	State   string
 	Status  string
 	Created int64
@@ -129,11 +131,14 @@ type apiContainer struct {
 		Type        string
 	}
 	NetworkSettings struct {
-		Networks map[string]struct{}
+		Networks map[string]struct{ IPAddress string }
 	}
 	Mounts []struct {
-		Type string
-		Name string
+		Type        string
+		Name        string
+		Source      string
+		Destination string
+		RW          bool
 	}
 }
 
@@ -150,17 +155,39 @@ func (c *Client) Snapshot(ctx context.Context) (Snapshot, error) {
 	}
 	sort.Slice(s.Containers, func(i, j int) bool { return s.Containers[i].Created.Before(s.Containers[j].Created) })
 
-	var imgs []json.RawMessage
+	var imgs []struct {
+		ID       string `json:"Id"`
+		RepoTags []string
+		Size     int64
+		Created  int64
+	}
 	if err := c.get(ctx, "/images/json", nil, &imgs); err == nil {
-		s.Images = len(imgs)
+		for _, i := range imgs {
+			s.Images = append(s.Images, Image{ID: i.ID, Tags: i.RepoTags, Size: uint64(max(0, i.Size)), Created: time.Unix(i.Created, 0)})
+		}
+		sort.Slice(s.Images, func(i, j int) bool { return s.Images[i].Created.After(s.Images[j].Created) })
 	}
 	var vols struct{ Volumes []Volume }
 	if err := c.get(ctx, "/volumes", nil, &vols); err == nil {
 		s.Volumes = vols.Volumes
+		sort.Slice(s.Volumes, func(i, j int) bool { return s.Volumes[i].Name < s.Volumes[j].Name })
 	}
-	var nets []Network
+	var nets []struct {
+		Name, ID, Driver, Scope string
+		Internal                bool
+		IPAM                    struct {
+			Config []struct{ Subnet, Gateway string }
+		}
+	}
 	if err := c.get(ctx, "/networks", nil, &nets); err == nil {
-		s.Networks = nets
+		for _, n := range nets {
+			nw := Network{ID: n.ID, Name: n.Name, Driver: n.Driver, Scope: n.Scope, Internal: n.Internal}
+			if len(n.IPAM.Config) > 0 {
+				nw.Subnet, nw.Gateway = n.IPAM.Config[0].Subnet, n.IPAM.Config[0].Gateway
+			}
+			s.Networks = append(s.Networks, nw)
+		}
+		sort.Slice(s.Networks, func(i, j int) bool { return s.Networks[i].Name < s.Networks[j].Name })
 	}
 	return s, nil
 }
@@ -169,6 +196,8 @@ func toContainer(r apiContainer) Container {
 	ct := Container{
 		ID:      r.ID,
 		Image:   r.Image,
+		ImageID: r.ImageID,
+		IPs:     map[string]string{},
 		Status:  r.Status,
 		Created: time.Unix(r.Created, 0),
 		Service: r.Labels["com.docker.compose.service"],
@@ -184,20 +213,27 @@ func toContainer(r apiContainer) Container {
 	ct.State, ct.ExitCode = parseState(r.State, r.Status)
 	seen := map[string]bool{}
 	for _, p := range r.Ports {
+		s := fmt.Sprintf("%d→%d", p.PublicPort, p.PrivatePort)
 		if p.PublicPort == 0 {
+			s = fmt.Sprintf("%d/%s", p.PrivatePort, p.Type)
+		}
+		if seen[s] {
 			continue
 		}
-		s := fmt.Sprintf("%d→%d", p.PublicPort, p.PrivatePort)
-		if !seen[s] {
-			seen[s] = true
+		seen[s] = true
+		if p.PublicPort == 0 {
+			ct.Exposed = append(ct.Exposed, s)
+		} else {
 			ct.Ports = append(ct.Ports, s)
 		}
 	}
-	for n := range r.NetworkSettings.Networks {
+	for n, ep := range r.NetworkSettings.Networks {
 		ct.Networks = append(ct.Networks, n)
+		ct.IPs[n] = ep.IPAddress
 	}
 	sort.Strings(ct.Networks)
 	for _, m := range r.Mounts {
+		ct.Mounts = append(ct.Mounts, Mount{Type: m.Type, Name: m.Name, Source: m.Source, Dest: m.Destination, RW: m.RW})
 		if m.Type == "volume" && m.Name != "" {
 			ct.Volumes = append(ct.Volumes, m.Name)
 		}
@@ -408,4 +444,161 @@ func (c *Client) Compose(ctx context.Context, p Project, action string) error {
 		return err
 	}
 	return nil
+}
+
+// Inspect reads the details of one container, including its base system.
+func (c *Client) Inspect(ctx context.Context, id string) (Details, error) {
+	var r struct {
+		Image        string
+		RestartCount int
+		State        struct {
+			Pid       int
+			StartedAt time.Time
+		}
+		Config struct {
+			Cmd, Entrypoint []string
+			Image           string
+		}
+	}
+	if err := c.get(ctx, "/containers/"+id+"/json", nil, &r); err != nil {
+		return Details{}, err
+	}
+	d := Details{Pid: r.State.Pid, Started: r.State.StartedAt, Restarts: r.RestartCount}
+	d.Cmd = strings.Join(append(r.Config.Entrypoint, r.Config.Cmd...), " ")
+	var im struct {
+		Os, Architecture, Variant string
+	}
+	if err := c.get(ctx, "/images/"+r.Image+"/json", nil, &im); err == nil && im.Os != "" {
+		d.Platform = im.Os + "/" + im.Architecture
+		if im.Variant != "" {
+			d.Platform += "/" + im.Variant
+		}
+	}
+	d.OS = c.osRelease(ctx, id)
+	if d.OS == "" {
+		d.OS = GuessOS(r.Config.Image)
+	}
+	return d, nil
+}
+
+func (c *Client) osRelease(ctx context.Context, id string) string {
+	for _, path := range []string{"/etc/os-release", "/usr/lib/os-release"} {
+		q := url.Values{"path": {path}}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/containers/"+id+"/archive?"+q.Encode(), nil)
+		if err != nil {
+			return ""
+		}
+		res, err := c.http.Do(req)
+		if err != nil {
+			return ""
+		}
+		name := prettyName(res)
+		res.Body.Close()
+		if name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+func prettyName(res *http.Response) string {
+	if res.StatusCode >= 300 {
+		return ""
+	}
+	tr := tar.NewReader(io.LimitReader(res.Body, 1<<20))
+	h, err := tr.Next()
+	if err != nil || h.Typeflag != tar.TypeReg {
+		return ""
+	}
+	body, _ := io.ReadAll(io.LimitReader(tr, 64<<10))
+	return parseOSRelease(string(body))
+}
+
+func parseOSRelease(s string) string {
+	vals := map[string]string{}
+	for _, l := range strings.Split(s, "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(l), "=")
+		if ok {
+			vals[k] = strings.Trim(v, `"'`)
+		}
+	}
+	if v := vals["PRETTY_NAME"]; v != "" {
+		return v
+	}
+	return strings.TrimSpace(vals["NAME"] + " " + vals["VERSION_ID"])
+}
+
+func (c *Client) send(ctx context.Context, method, path string, q url.Values, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path+"?"+q.Encode(), nil)
+	if err != nil {
+		return err
+	}
+	res, err := c.stream.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 300 {
+		return apiError(res)
+	}
+	if out != nil {
+		return json.NewDecoder(res.Body).Decode(out)
+	}
+	return nil
+}
+
+// Remove deletes a container, image, network or volume.
+func (c *Client) Remove(ctx context.Context, kind, id string) error {
+	q := url.Values{}
+	path := map[string]string{"container": "/containers/", "image": "/images/", "network": "/networks/", "volume": "/volumes/"}[kind]
+	if path == "" {
+		return fmt.Errorf("can't remove a %s", kind)
+	}
+	if kind == "container" {
+		q.Set("force", "1")
+	}
+	return c.send(ctx, http.MethodDelete, path+url.PathEscape(id), q, nil)
+}
+
+// Prune removes what nothing uses: stopped containers, dangling images, unused networks or volumes.
+func (c *Client) Prune(ctx context.Context, kind string) (PruneResult, error) {
+	var q url.Values
+	switch kind {
+	case "container", "network", "volume":
+		q = c.filters(nil)
+	case "image":
+		q = c.filters(map[string][]string{"dangling": {"true"}})
+		if c.project != "" {
+			q = url.Values{}
+		}
+	default:
+		return PruneResult{}, fmt.Errorf("can't prune %s", kind)
+	}
+	var out map[string]json.RawMessage
+	if err := c.send(ctx, http.MethodPost, "/"+kind+"s/prune", q, &out); err != nil {
+		return PruneResult{}, err
+	}
+	return pruneResult(out), nil
+}
+
+func pruneResult(out map[string]json.RawMessage) PruneResult {
+	var r PruneResult
+	_ = json.Unmarshal(out["SpaceReclaimed"], &r.Space)
+	for _, k := range []string{"ContainersDeleted", "NetworksDeleted", "VolumesDeleted"} {
+		var list []string
+		if json.Unmarshal(out[k], &list) == nil {
+			r.Count += len(list)
+		}
+	}
+	var imgs []struct{ Deleted string }
+	if json.Unmarshal(out["ImagesDeleted"], &imgs) == nil {
+		for _, i := range imgs {
+			if i.Deleted != "" {
+				r.Count++
+			}
+		}
+	}
+	return r
 }
