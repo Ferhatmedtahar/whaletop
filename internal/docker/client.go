@@ -513,6 +513,7 @@ func (c *Client) Inspect(ctx context.Context, id string) (Details, error) {
 		State        struct {
 			Pid       int
 			StartedAt time.Time
+			OOMKilled bool
 		}
 		Config struct {
 			Cmd, Entrypoint []string
@@ -522,7 +523,7 @@ func (c *Client) Inspect(ctx context.Context, id string) (Details, error) {
 	if err := c.get(ctx, "/containers/"+id+"/json", nil, &r); err != nil {
 		return Details{}, err
 	}
-	d := Details{Pid: r.State.Pid, Started: r.State.StartedAt, Restarts: r.RestartCount}
+	d := Details{Pid: r.State.Pid, Started: r.State.StartedAt, Restarts: r.RestartCount, OOM: r.State.OOMKilled}
 	d.Cmd = strings.Join(append(r.Config.Entrypoint, r.Config.Cmd...), " ")
 	var im struct {
 		Os, Architecture, Variant string

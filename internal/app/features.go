@@ -201,9 +201,12 @@ func (m *Model) trackStop(e docker.Event, t time.Time) {
 		if t.Sub(m.lastStart[e.ID]) > time.Second/2 {
 			m.stopping[e.ID] = true
 		}
+	case "oom":
+		m.oom[e.ID] = true
 	case "start":
 		m.lastStart[e.ID] = t
 		delete(m.stopping, e.ID)
+		delete(m.oom, e.ID)
 	}
 }
 
@@ -212,6 +215,7 @@ type hist struct {
 	icon       rune
 	col        grid.Color
 	who, text  string
+	short      string
 	crash, add bool
 	restart    bool
 	pull       bool
@@ -250,7 +254,10 @@ func (m *Model) record(e docker.Event) {
 		case "die":
 			code, _ := strconv.Atoi(e.Attrs["exitCode"])
 			if code != 0 && code != 143 && !m.stopping[e.ID] {
-				h.icon, h.col, h.text, h.crash = '✖', cRed, fmt.Sprintf("crashed (exit %d)", code), true
+				h.icon, h.col, h.text, h.crash = '✖', cRed, "crashed ("+docker.ExitText(code, m.oom[e.ID])+")", true
+				if tag := docker.ExitTag(code, m.oom[e.ID]); tag != "" {
+					h.short = fmt.Sprintf("crashed (%d · %s)", code, tag)
+				}
 			} else {
 				h.icon, h.col, h.text = '■', cDim, "stopped"
 			}
@@ -344,7 +351,11 @@ func (m *Model) drawHistory(g *grid.Grid) {
 		g.Text(2, y, when(h.t), st(cDim), 0)
 		g.Put(19, y, h.icon, grid.Style{Fg: h.col, Bold: true})
 		x := g.Text(21, y, h.who, st(cBright), 30)
-		g.Text(max(x+2, 44), y, h.text, st(h.col), g.W-46)
+		text := h.text
+		if h.short != "" && len([]rune(text)) > g.W-46 {
+			text = h.short
+		}
+		g.Text(max(x+2, 44), y, text, st(h.col), g.W-46)
 	}
 	if rest := len(rows) - m.histOff - page; rest > 0 {
 		g.Text(2, g.H-2, fmt.Sprintf("+%d older below", rest), st(cFaint), 0)

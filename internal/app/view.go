@@ -251,7 +251,7 @@ func (m *Model) drawList(g *grid.Grid, top, rows int) {
 		g.Put(1, y, '●', s)
 		g.Text(cols[0], y, c.Label(), grid.Style{Fg: cBright, Bg: bg, Bold: hov || i == m.sel && m.focused}, cols[1]-cols[0]-1)
 		g.Text(cols[1], y, c.Image, grid.Style{Fg: cDim, Bg: bg}, cols[2]-cols[1]-1)
-		status := shortStatus(c)
+		status := m.shortStatus(c)
 		if state == docker.Stopped {
 			status = "stopped"
 		}
@@ -339,7 +339,7 @@ func (m *Model) drawTip(g *grid.Grid) {
 			return
 		}
 		title, tcol = c.Name, m.colorOf(c)
-		lines = [][2]string{{"image", c.Image}, {"status", shortStatus(c)}}
+		lines = [][2]string{{"image", c.Image}, {"status", m.shortStatus(c)}}
 		if len(c.Ports) > 0 {
 			lines = append(lines, [2]string{"ports", strings.Join(c.Ports, " ")})
 		}
@@ -449,7 +449,14 @@ func (m *Model) drawPanel(g *grid.Grid) {
 		}
 	}
 	d, hasD := m.details[c.ID]
-	add("status", "● "+shortStatus(c), stateColor(c.State))
+	switch {
+	case c.State == docker.Crashed && (m.manual[c.ID] || m.stopping[c.ID]):
+		add("status", "● stopped", stateColor(docker.Stopped))
+	case c.State == docker.Crashed:
+		add("status", "● crashed, "+docker.ExitText(c.ExitCode, m.wasOOM(c.ID)), stateColor(c.State))
+	default:
+		add("status", "● "+m.shortStatus(c), stateColor(c.State))
+	}
 	add("image", c.Image, cFg)
 	if hasD {
 		sys := d.OS

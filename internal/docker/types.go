@@ -121,6 +121,7 @@ func (i Image) Short() string {
 
 // Details is what Whaletop reads about one container when you open it.
 type Details struct {
+	OOM      bool
 	Pid      int
 	Started  time.Time
 	Restarts int

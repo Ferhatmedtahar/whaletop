@@ -186,7 +186,7 @@ On macOS, `podman machine start` is enough. Compose actions need `podman compose
 - **Bubble Tea** runs the screen at 15 frames a second and handles keys and mouse.
 - **Compose without parsing YAML.** Projects are grouped by the `com.docker.compose.project` label. The working folder and compose files come from the other Compose labels and are handed to `docker compose -p <project>`.
 - **Base system.** Whaletop reads `/etc/os-release` from the container through the Engine API's archive endpoint, the same way `docker cp` does. When that file isn't there it guesses from the image tag, such as `-alpine`.
-- **Crashes vs. stops.** A container that exits with code 0 or 143, or that you stopped yourself, counts as stopped. Any other exit code counts as a crash.
+- **Crashes vs. stops.** A container that exits with code 0 or 143, or that you stopped yourself, counts as stopped. Any other exit code counts as a crash, shown with a short meaning, like `137: killed, often out of memory` or `139: segfault`. When Docker reports that the container really ran out of memory, whaletop says so.
 
 ```
 cmd/whaletop        the command and its flags

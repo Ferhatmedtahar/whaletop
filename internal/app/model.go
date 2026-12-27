@@ -58,6 +58,7 @@ type Model struct {
 	manual    map[string]bool
 	stopping  map[string]bool
 	lastStart map[string]time.Time
+	oom       map[string]bool
 	colors    map[string]int
 	regions   []region
 
@@ -142,6 +143,7 @@ func New(ctx context.Context, src Source, opts Options) *Model {
 		manual:    map[string]bool{},
 		stopping:  map[string]bool{},
 		lastStart: map[string]time.Time{},
+		oom:       map[string]bool{},
 		colors:    map[string]int{},
 		last:      time.Now(),
 
@@ -402,8 +404,9 @@ func (m *Model) onEvent(e docker.Event) {
 			m.say("■ "+name+" stopped", 1)
 			return
 		}
-		m.say(fmt.Sprintf("✖ %s crashed (exit %d)", name, code), 2)
-		m.alert(e.ID, name, fmt.Sprintf("crashed (exit %d)", code))
+		why := docker.ExitText(code, m.oom[e.ID])
+		m.say(fmt.Sprintf("✖ %s crashed (%s)", name, why), 2)
+		m.alert(e.ID, name, "crashed ("+why+")")
 		if here {
 			m.scene.Alarm(e.ID)
 		}
@@ -798,10 +801,17 @@ func projectName(p string) string {
 	return p
 }
 
-func shortStatus(c docker.Container) string {
+func (m *Model) wasOOM(id string) bool {
+	return m.oom[id] || m.details[id].OOM
+}
+
+func (m *Model) shortStatus(c docker.Container) string {
 	s := c.Status
 	switch c.State {
 	case docker.Crashed:
+		if tag := docker.ExitTag(c.ExitCode, m.wasOOM(c.ID)); tag != "" {
+			return strconv.Itoa(c.ExitCode) + " · " + tag
+		}
 		return "crashed (" + strconv.Itoa(c.ExitCode) + ")"
 	case docker.Stopped:
 		return "stopped"

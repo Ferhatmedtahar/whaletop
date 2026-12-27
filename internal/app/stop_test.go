@@ -49,3 +49,30 @@ func TestStopIsNotACrash(t *testing.T) {
 		}
 	}
 }
+
+func TestExitMeaningInNote(t *testing.T) {
+	for _, c := range []struct {
+		seq  []string
+		want string
+	}{
+		{[]string{"oom", "die:137"}, "crashed (exit 137: out of memory)"},
+		{[]string{"die:137"}, "crashed (exit 137: killed, often out of memory)"},
+		{[]string{"die:139"}, "crashed (exit 139: segfault)"},
+		{[]string{"oom", "die:137", "start", "die:137"}, "crashed (exit 137: killed, often out of memory)"},
+	} {
+		m := New(context.Background(), docker.NewDemo(), Options{Demo: true})
+		m.started = time.Time{}
+		at := time.Now()
+		for _, a := range c.seq {
+			name, code, _ := strings.Cut(a, ":")
+			at = at.Add(time.Second)
+			m.onEvent(docker.Event{Type: "container", Action: name, ID: "c1", Name: "db", Attrs: map[string]string{"exitCode": code}, Time: at})
+		}
+		if !strings.Contains(m.note, c.want) {
+			t.Errorf("%v: note %q, want %q", c.seq, m.note, c.want)
+		}
+		if h := m.history[len(m.history)-1]; !strings.Contains(h.text, c.want) {
+			t.Errorf("%v: history %q, want %q", c.seq, h.text, c.want)
+		}
+	}
+}
