@@ -3,7 +3,7 @@ const repo = "https://github.com/Ferhatmedtahar/pip";
 
 const moods = [
   { name: "Calm", color: "#ff7b8a", text: "Everything is running." },
-  { name: "Worried", color: "#ff4f63", text: "A container crashed. Pip squirts ink and stands on it until it's back." },
+  { name: "Worried", color: "#ff4f63", text: "A container crashed. Pip rushes over and stands on it until it's back." },
   { name: "Busy", color: "#ff9a5c", text: "Something is restarting or unhealthy." },
   { name: "Asleep", color: "#a184e0", text: "No Docker activity for a few minutes." },
 ];
@@ -48,6 +48,12 @@ const ship = [
         <ul class="ship">
           {ship.map(([a, b]) => <li><b>{a}</b><span>{b}</span></li>)}
         </ul>
+      </section>
+
+      <section>
+        <h2>Pick your sailor</h2>
+        <img class="demo" src="/crew.png" alt="An octopus, a seal and a pelican, each on the cargo ship" width="960" height="156" />
+        <p>An octopus in a sailor cap, a seal or a pelican. Start with <code>pipdock --crew seal</code>, or press <code>c</code> while it runs to swap.</p>
       </section>
 
       <section>

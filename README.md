@@ -19,13 +19,25 @@ Every running container is a shipping container on Pip's ship. When something cr
 | Small ships on the horizon | Your other compose projects, with a red light if something crashed there |
 | Pip | The mood of the whole ship |
 
-Pip's moods:
+## The crew
 
-- **Calm** (coral): everything is running.
-- **Worried** (red): a container exited with an error. Pip squirts ink and stands on top of it until it's back.
-- **Busy** (orange): something is restarting or unhealthy.
+Pip can be one of three sailors. Pick one with `--crew`, or press `c` while Pip runs to swap.
+
+![The octopus, the seal and the pelican on the ship](docs/crew.png)
+
+| Crew | Look |
+| --- | --- |
+| `octopus` (default) | Coral octopus in a sailor cap |
+| `seal` | Grey seal lounging on the deck |
+| `pelican` | White pelican with an orange beak pouch |
+
+Whoever is on board has the same moods:
+
+- **Calm**: everything is running.
+- **Worried** (turns red): a container exited with an error. Pip rushes to stand on top of it until it's back. The octopus squirts ink too.
+- **Busy** (turns orange): something is restarting or unhealthy.
 - **Happy**: a container started, an image was pulled, or you clicked Pip.
-- **Asleep** (purple): no Docker activity for a few minutes.
+- **Asleep** (turns purple): no Docker activity for a few minutes.
 
 ## Install
 
@@ -66,6 +78,7 @@ Pip remembers a project after you take it down, so you can bring it back with `U
 pipdock                       # watch every container
 pipdock --project shopfront   # only one docker compose project
 pipdock --demo                # a short story with fake containers, no Docker needed
+pipdock --crew seal           # the seal rides the ship
 pipdock --nap 10m             # stay awake longer before napping
 ```
 
@@ -95,6 +108,7 @@ The ship needs about 64 columns and 28 rows. In a smaller pane Pip shrinks to a 
 | `U` | `docker compose up -d` for this project |
 | `D` | `docker compose down` for this project |
 | `R` | `docker compose restart` for this project |
+| `c` | Swap the crew: octopus, seal, pelican |
 | `esc` | Close details |
 | `q` | Quit |
 

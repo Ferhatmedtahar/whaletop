@@ -234,7 +234,7 @@ func (m *Model) drawFooter(g *grid.Grid) {
 		g.Text(1, y, m.note, st(col), g.W-2)
 		return
 	}
-	keys := [][2]string{{"↑↓", "select"}, {"enter", "details"}, {"r", "restart"}, {"s", "stop/start"}, {"l", "logs"}, {"x", "shell"}, {"tab", "next ship"}, {"U D R", "project up/down/restart"}, {"q", "quit"}}
+	keys := [][2]string{{"↑↓", "select"}, {"enter", "details"}, {"r", "restart"}, {"s", "stop/start"}, {"l", "logs"}, {"x", "shell"}, {"tab", "next ship"}, {"U D R", "project up/down/restart"}, {"c", "crew"}, {"q", "quit"}}
 	x := 1
 	for _, k := range keys {
 		if x+len(k[0])+len(k[1])+3 > g.W {
@@ -275,7 +275,7 @@ func (m *Model) drawTip(g *grid.Grid) {
 		}
 		lines = append(lines, [2]string{"", "click for details and actions"})
 	case "octo":
-		title, tcol = "pip", cCoral
+		title, tcol = "pip the "+m.opts.Crew, cCoral
 		mood := "calm, everything is fine"
 		up, down := m.counts()
 		switch {

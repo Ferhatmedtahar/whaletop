@@ -22,6 +22,7 @@ const fps = 15
 type Options struct {
 	Demo     bool
 	Project  string
+	Crew     string
 	NapAfter time.Duration
 }
 
@@ -94,10 +95,15 @@ func New(ctx context.Context, src Source, opts Options) *Model {
 	if opts.NapAfter == 0 {
 		opts.NapAfter = 3 * time.Minute
 	}
+	if opts.Crew == "" {
+		opts.Crew = scene.Crew[0]
+	}
+	sc := scene.New()
+	sc.SetCharacter(opts.Crew)
 	return &Model{
 		src: src, opts: opts, ctx: ctx,
 		usage:  map[string]docker.Usage{},
-		scene:  scene.New(),
+		scene:  sc,
 		active: time.Now(),
 		manual: map[string]bool{},
 		colors: map[string]int{},
@@ -369,6 +375,8 @@ func (m *Model) onKey(k string) (tea.Model, tea.Cmd) {
 		m.switchProject(1)
 	case "shift+tab", "[", "left":
 		m.switchProject(-1)
+	case "c":
+		m.nextCrew()
 	case "U", "shift+u", "D", "shift+d", "R", "shift+r":
 		m.askProject(strings.ToLower(k[len(k)-1:]))
 	case "enter":
@@ -659,4 +667,16 @@ func shortStatus(c docker.Container) string {
 		s = strings.Replace(s, r[0], r[1], 1)
 	}
 	return strings.ToLower(s)
+}
+
+func (m *Model) nextCrew() {
+	i := 0
+	for j, c := range scene.Crew {
+		if c == m.opts.Crew {
+			i = j
+		}
+	}
+	m.opts.Crew = scene.Crew[(i+1)%len(scene.Crew)]
+	m.scene.SetCharacter(m.opts.Crew)
+	m.say("the "+m.opts.Crew+" takes the helm", 0)
 }

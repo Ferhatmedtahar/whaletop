@@ -80,10 +80,12 @@ type Scene struct {
 	target string
 	ship   string
 	geo    geometry
+	char   character
+	facing int
 }
 
 func New() *Scene {
-	return &Scene{blink: 3, visit: 6, drops: map[string]float64{}, known: map[string]bool{}, ox: -1}
+	return &Scene{blink: 3, visit: 6, drops: map[string]float64{}, known: map[string]bool{}, ox: -1, char: crew["octopus"], facing: -1}
 }
 
 type geometry struct {
@@ -141,6 +143,11 @@ func (s *Scene) spot(id string, in Input) (float64, float64, bool) {
 func (s *Scene) jump(x, y float64) {
 	if s.hop != nil || (math.Abs(x-s.ox) < 1 && math.Abs(y-s.oy) < 1) {
 		return
+	}
+	if x > s.ox+0.5 {
+		s.facing = 1
+	} else if x < s.ox-0.5 {
+		s.facing = -1
 	}
 	d := 0.5 + math.Abs(x-s.ox)/60
 	s.hop = &hop{x0: s.ox, y0: s.oy, x1: x, y1: y, d: d}
@@ -542,7 +549,7 @@ func (s *Scene) Draw(c *pixel.Canvas, in Input) []Region {
 	if s.cheer > 0 && s.hop == nil {
 		oy -= int(math.Abs(math.Sin(s.cheer*9)) * 2)
 	}
-	c.Sprite(octoSprite(fc, legs, arm), ox, oy, octoPalette(m), false)
+	c.Sprite(s.char.sprite(fc, legs, arm), ox, oy, s.char.palette(m), s.char.side && s.facing < 0)
 	regs = append(regs, Region{Kind: "octo", X0: ox, Y0: oy, X1: ox + 14, Y1: oy + 11})
 	if m == worried {
 		if int(t*3)%2 == 0 {
@@ -674,7 +681,7 @@ func (s *Scene) DrawMini(c *pixel.Canvas, in Input) {
 	if m == sleepy {
 		legs = 2
 	}
-	c.Sprite(octoSprite(fc, legs, s.wave > 0 && int(s.t*6)%2 == 0), 0, 0, octoPalette(m), false)
+	c.Sprite(s.char.sprite(fc, legs, s.wave > 0 && int(s.t*6)%2 == 0), 0, 0, s.char.palette(m), s.char.side && s.facing < 0)
 }
 
 var farShip = []string{
