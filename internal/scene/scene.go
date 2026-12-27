@@ -692,7 +692,13 @@ func drawBox(c *pixel.Canvas, x, y int, b Box, t float64, hl string) {
 
 var bayer = [4][4]int{{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}}
 
-// DrawMini draws only the octopus, for small panes.
+// MiniSize is the pixel size DrawMini needs for the current character.
+func (s *Scene) MiniSize() (int, int) {
+	rows := s.char.sprite(eyesOpen, 0, false)
+	return len(rows[0]), len(rows)
+}
+
+// DrawMini draws only the character.
 func (s *Scene) DrawMini(c *pixel.Canvas, in Input) {
 	c.Clear()
 	m, fc := s.moodOf(in)

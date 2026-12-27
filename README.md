@@ -85,14 +85,14 @@ pipdock --nap 10m             # stay awake longer before napping
 Pip is happiest in its own small pane next to your work:
 
 ```sh
-# tmux: a side pane 64 columns wide
-tmux split-window -h -l 64 pipdock
+# tmux: a side pane 80 columns wide
+tmux split-window -h -l 80 pipdock
 
 # zellij
 zellij run --floating -- pipdock
 ```
 
-The ship needs about 64 columns and 28 rows. In a smaller pane Pip shrinks to a compact view with just the octopus and the container list.
+Pip needs a terminal at least 80 columns wide and 30 rows tall. In a smaller one it shows your current size next to the size it needs, like btop does, and comes back as soon as you make the window bigger.
 
 ### Keys and mouse
 

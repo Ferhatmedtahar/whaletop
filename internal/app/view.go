@@ -14,6 +14,11 @@ import (
 
 const sceneRows = scene.Height / 2
 
+const (
+	minW = 80
+	minH = sceneRows + 10
+)
+
 func (m *Model) View() tea.View {
 	v := tea.NewView(m.Render().String())
 	v.AltScreen = true
@@ -32,8 +37,8 @@ func (m *Model) Render() *grid.Grid {
 	switch {
 	case m.err != nil && !m.loaded:
 		m.drawError(g)
-	case w < 64 || h < sceneRows+8:
-		m.drawMini(g)
+	case w < minW || h < minH:
+		m.drawSmall(g)
 	default:
 		m.drawFull(g)
 	}
@@ -433,42 +438,52 @@ func (m *Model) drawPanel(g *grid.Grid) {
 	}
 }
 
-func (m *Model) drawMini(g *grid.Grid) {
-	c := pixel.New(15, 12)
-	m.scene.DrawMini(c, m.sceneInput())
-	c.Draw(g, 1, 0)
-	m.regions = append(m.regions, region{"octo", "", 1, 0, 15, 5})
-	up, down := m.counts()
-	x := g.Text(18, 1, "pip", grid.Style{Fg: cCoral, Bold: true}, 0)
-	g.Text(x+1, 1, "docker", st(cDim), 0)
-	x = g.Text(18, 2, fmt.Sprintf("%d up", up), st(cGreen), 0)
-	dc := cDim
-	if down > 0 {
-		dc = cRed
+func (m *Model) drawSmall(g *grid.Grid) {
+	lines := 5
+	pw, ph := m.scene.MiniSize()
+	art := g.H >= lines+ph/2+3 && g.W >= pw+2
+	top := (g.H - lines) / 2
+	if art {
+		top = (g.H - lines - ph/2 - 1) / 2
+		c := pixel.New(pw, ph)
+		m.scene.DrawMini(c, m.sceneInput())
+		x := (g.W - pw) / 2
+		c.Draw(g, x, top)
+		m.regions = append(m.regions, region{"octo", "", x, top, x + pw - 1, top + ph/2})
+		top += ph/2 + 1
 	}
-	g.Text(x+2, 2, fmt.Sprintf("%d crashed", down), st(dc), 0)
-	for i, ct := range m.visible() {
-		y := 7 + i
-		if y >= g.H-1 {
-			break
+	center := func(y int, parts ...any) {
+		n := 0
+		for i := 0; i < len(parts); i += 2 {
+			n += len([]rune(parts[i].(string)))
 		}
-		g.Put(1, y, '●', st(stateColor(ct.State)))
-		g.Text(3, y, ct.Label(), st(cFg), g.W-4)
+		x := max(0, (g.W-n)/2)
+		for i := 0; i < len(parts); i += 2 {
+			x = g.Text(x, y, parts[i].(string), parts[i+1].(grid.Style), g.W-x)
+		}
 	}
-	if m.note != "" && m.last.Sub(m.noteAt).Seconds() < 6 {
-		g.Text(1, g.H-1, m.note, st([]grid.Color{cGreen, cAmber, cRed}[m.noteCol]), g.W-2)
-	} else {
-		g.Text(1, g.H-1, "widen the pane to see the ship", st(cFaint), g.W-2)
+	size := func(n, need int) grid.Style {
+		if n < need {
+			return grid.Style{Fg: cRed, Bold: true}
+		}
+		return grid.Style{Fg: cGreen, Bold: true}
 	}
+	b := grid.Style{Fg: cFg, Bold: true}
+	center(top, "Terminal size too small:", b)
+	center(top+1, "Width = ", b, fmt.Sprint(g.W), size(g.W, minW), " Height = ", b, fmt.Sprint(g.H), size(g.H, minH))
+	center(top+3, "Needed for pip:", b)
+	center(top+4, fmt.Sprintf("Width = %d Height = %d", minW, minH), b)
 }
 
 func (m *Model) drawError(g *grid.Grid) {
-	c := pixel.New(15, 12)
+	pw, ph := m.scene.MiniSize()
+	c := pixel.New(pw, ph)
 	m.scene.DrawMini(c, scene.Input{Asleep: true})
 	c.Draw(g, 2, 1)
-	g.Text(20, 2, "pip can't reach docker", grid.Style{Fg: cCoral, Bold: true}, 0)
-	g.Text(20, 3, m.err.Error(), st(cDim), g.W-22)
-	g.Text(20, 5, "is docker running? try: docker ps", st(cFg), 0)
-	g.Text(20, 6, "or watch the demo: pipdock --demo", st(cFg), 0)
-	g.Text(20, 8, "q to quit", st(cFaint), 0)
+	tx := pw + 5
+	g.Text(tx, 2, "pip can't reach docker", grid.Style{Fg: cCoral, Bold: true}, 0)
+	g.Text(tx, 3, m.err.Error(), st(cDim), g.W-tx-2)
+	g.Text(tx, 5, "is docker running? try: docker ps", st(cFg), 0)
+	g.Text(tx, 6, "or watch the demo: pipdock --demo", st(cFg), 0)
+	g.Text(tx, 8, "q to quit", st(cFaint), 0)
 }
