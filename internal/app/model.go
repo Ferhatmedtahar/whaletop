@@ -23,6 +23,8 @@ type Options struct {
 	Demo     bool
 	Project  string
 	Crew     string
+	View     int
+	Notify   bool
 	NapAfter time.Duration
 }
 
@@ -65,10 +67,23 @@ type Model struct {
 	netSel  int
 	volSel  int
 	imgSel  int
+	histOff int
 	details map[string]docker.Details
+
+	started  time.Time
+	history  []hist
+	logView  string
+	logLines []string
+	logOff   int
+	sinceLg  time.Duration
+	typing   bool
+	query    string
+	disk     docker.Disk
+	sinceDf  time.Duration
+	notified map[string]time.Time
 }
 
-var tabNames = []string{"ship", "networks", "volumes", "images"}
+var tabNames = []string{"ship", "networks", "volumes", "images", "history"}
 
 type pending struct {
 	action, id, name, ask, kind string
@@ -126,8 +141,11 @@ func New(ctx context.Context, src Source, opts Options) *Model {
 		colors: map[string]int{},
 		last:   time.Now(),
 
-		details: map[string]docker.Details{},
-		cur:     "\x00",
+		details:  map[string]docker.Details{},
+		started:  time.Now(),
+		notified: map[string]time.Time{},
+		tab:      min(max(opts.View, 0), len(tabNames)-1),
+		cur:      "\x00",
 
 		projects: map[string]docker.Project{},
 	}
@@ -135,7 +153,7 @@ func New(ctx context.Context, src Source, opts Options) *Model {
 
 func (m *Model) Init() tea.Cmd {
 	m.events = m.src.Events(m.ctx)
-	return tea.Batch(m.fetchSnapshot(), m.listen(), tick())
+	return tea.Batch(m.fetchSnapshot(), m.listen(), m.fetchDisk(), tick())
 }
 
 func tick() tea.Cmd {
@@ -254,6 +272,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.sinceSt = 0
 			cmds = append(cmds, m.fetchStats())
 		}
+		m.sinceDf += dt
+		if m.sinceDf > time.Minute {
+			m.sinceDf = 0
+			cmds = append(cmds, m.fetchDisk())
+		}
+		m.sinceLg += dt
+		if m.logView != "" && m.sinceLg > time.Second {
+			m.sinceLg = 0
+			cmds = append(cmds, m.fetchLogLines(m.logView))
+		}
 		return m, tea.Batch(append(cmds, tick())...)
 	case snapMsg:
 		m.err = msg.err
@@ -279,10 +307,17 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.say(msg.action+" "+msg.name+" failed: "+msg.err.Error(), 2)
 		} else if msg.action == "remove" {
 			m.say("removed "+msg.name, 0)
+			return m, tea.Batch(m.fetchSnapshot(), m.fetchDisk())
 		}
 		return m, m.fetchSnapshot()
 	case detailsMsg:
 		m.details[msg.id] = msg.d
+	case diskMsg:
+		m.disk = docker.Disk(msg)
+	case logLinesMsg:
+		if msg.id == m.logView {
+			m.logLines = msg.lines
+		}
 	case pruneMsg:
 		if msg.err != nil {
 			m.say("prune failed: "+msg.err.Error(), 2)
@@ -293,7 +328,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.say(s, 0)
 		}
-		return m, m.fetchSnapshot()
+		return m, tea.Batch(m.fetchSnapshot(), m.fetchDisk())
 	case execMsg:
 		if msg.err != nil {
 			m.say(msg.err.Error(), 2)
@@ -317,6 +352,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) onEvent(e docker.Event) {
+	m.record(e)
+	if !e.Time.IsZero() && e.Time.Before(m.started) {
+		return
+	}
 	m.active = time.Now()
 	name := e.Name
 	here := true
@@ -359,6 +398,7 @@ func (m *Model) onEvent(e docker.Event) {
 			return
 		}
 		m.say(fmt.Sprintf("✖ %s crashed (exit %d)", name, code), 2)
+		m.alert(e.ID, name, fmt.Sprintf("crashed (exit %d)", code))
 		if here {
 			m.scene.Alarm(e.ID)
 		}
@@ -375,6 +415,22 @@ func (m *Model) onEvent(e docker.Event) {
 
 func (m *Model) onKey(k string) (tea.Model, tea.Cmd) {
 	m.active = time.Now()
+	if m.typing {
+		m.typeKey(k)
+		return m, nil
+	}
+	if m.confirm == nil && k == "/" {
+		m.typing = true
+		return m, nil
+	}
+	if m.confirm == nil && k == "esc" && m.query != "" {
+		m.setQuery("")
+		return m, nil
+	}
+	if m.confirm == nil && m.logView != "" {
+		m.logKey(k)
+		return m, nil
+	}
 	if m.confirm != nil {
 		p := m.confirm
 		m.confirm = nil
@@ -402,7 +458,7 @@ func (m *Model) onKey(k string) (tea.Model, tea.Cmd) {
 	switch k {
 	case "q", "ctrl+c":
 		return m, tea.Quit
-	case "1", "2", "3", "4":
+	case "1", "2", "3", "4", "5":
 		m.setTab(int(k[0] - '1'))
 		return m, nil
 	case "delete", "backspace":
@@ -509,14 +565,12 @@ func (m *Model) action(k string, c docker.Container) tea.Cmd {
 			a = "start"
 		}
 		m.confirm = &pending{action: a, id: c.ID, name: c.Label()}
-	case "l", "x":
+	case "l":
+		return m.openLogs(c)
+	case "x":
 		if m.opts.Demo {
-			m.say("logs and shell open the real docker CLI, so they're off in the demo", 1)
+			m.say("the shell opens the real docker CLI, so it's off in the demo", 1)
 			return nil
-		}
-		if k == "l" {
-			cmd := exec.Command("sh", "-c", `docker logs --tail 300 "$1" 2>&1 | less -R +G`, "sh", c.Name)
-			return tea.ExecProcess(cmd, func(err error) tea.Msg { return execMsg{err} })
 		}
 		if !running {
 			m.say(c.Label()+" isn't running", 1)
@@ -645,7 +699,7 @@ func (m *Model) sceneInput() scene.Input {
 func (m *Model) visible() []docker.Container {
 	var out []docker.Container
 	for _, c := range m.snap.Containers {
-		if c.Project == m.cur {
+		if c.Project == m.cur && m.match(c.Label(), c.Name, c.Image) {
 			out = append(out, c)
 		}
 	}
@@ -798,7 +852,9 @@ func (m *Model) moveSel(step int) {
 	case 2:
 		m.volSel = wrap(m.volSel, len(m.volRows()))
 	case 3:
-		m.imgSel = wrap(m.imgSel, len(m.snap.Images))
+		m.imgSel = wrap(m.imgSel, len(m.images()))
+	case 4:
+		m.histOff = max(0, m.histOff+step)
 	}
 }
 
@@ -883,10 +939,11 @@ func (m *Model) askRemove() {
 			ask("volume", r.mount.Name, r.mount.Name, "Delete volume "+r.mount.Name+" and all the data in it for good?", true)
 		}
 	case 3:
-		if m.imgSel >= len(m.snap.Images) {
+		imgs := m.images()
+		if m.imgSel >= len(imgs) {
 			return
 		}
-		im := m.snap.Images[m.imgSel]
+		im := imgs[m.imgSel]
 		if users := m.imageUsers(im); len(users) > 0 {
 			m.say(im.Name()+" is used by "+labels(users)+". remove those containers first", 1)
 			return
@@ -906,6 +963,7 @@ func (m *Model) askPrune() {
 		for _, c := range m.snap.Containers {
 			if c.State == docker.Stopped || c.State == docker.Crashed || c.State == docker.Created {
 				names = append(names, c.Label())
+				space += m.disk.Containers[c.ID]
 			}
 		}
 	case 1:
@@ -920,6 +978,9 @@ func (m *Model) askPrune() {
 		for _, r := range m.volRows() {
 			if r.ctr == nil && r.mount.Type == "volume" {
 				names = append(names, r.mount.Name)
+				if s := m.disk.Volumes[r.mount.Name]; s > 0 {
+					space += uint64(s)
+				}
 			}
 		}
 	case 3:
@@ -940,7 +1001,10 @@ func (m *Model) askPrune() {
 		q = fmt.Sprintf("Remove %d %s to free %s?", len(names), plural(len(names), what), docker.FormatBytes(space))
 	}
 	if danger {
-		q = fmt.Sprintf("Delete %d %s (%s) and all their data for good?", len(names), plural(len(names), what), strings.Join(names, ", "))
+		q = fmt.Sprintf("Delete %d %s for good, data included? %s", len(names), plural(len(names), what), strings.Join(names, ", "))
+		if space > 0 {
+			q += ", " + docker.FormatBytes(space)
+		}
 	}
 	m.confirm = &pending{action: "prune", kind: kind, name: what, ask: q, danger: danger}
 }

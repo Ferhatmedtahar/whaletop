@@ -67,3 +67,39 @@ func TestTabsRemoveAndPrune(t *testing.T) {
 		t.Fatal("all networks can't be removed")
 	}
 }
+
+func TestSearchAndLogs(t *testing.T) {
+	ctx := context.Background()
+	m := New(ctx, docker.NewDemo(), Options{Demo: true})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 32})
+	s, _ := m.src.Snapshot(ctx)
+	m.Update(snapMsg{s: s})
+	m.onKey("/")
+	for _, k := range []string{"c", "a", "c"} {
+		m.onKey(k)
+	}
+	m.onKey("enter")
+	if v := m.visible(); len(v) != 1 || v[0].Label() != "cache" {
+		t.Fatalf("search for cac: got %d containers", len(v))
+	}
+	_, cmd := m.onKey("l")
+	m.Update(cmd())
+	if m.logView == "" || len(m.logLines) == 0 {
+		t.Fatal("logs view did not open with lines")
+	}
+	m.Render()
+	m.onKey("esc")
+	if m.query != "" {
+		t.Fatal("esc should clear the search first")
+	}
+	m.onKey("esc")
+	if m.logView != "" {
+		t.Fatal("second esc should close the logs")
+	}
+	m.onEvent(docker.Event{Type: "container", Action: "die", ID: "demo-db", Attrs: map[string]string{"exitCode": "1"}})
+	m.onKey("5")
+	if h := m.shownHistory(); len(h) == 0 || !h[0].crash {
+		t.Fatal("crash missing from history")
+	}
+	m.Render()
+}

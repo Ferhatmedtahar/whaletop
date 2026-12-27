@@ -129,6 +129,24 @@ type Details struct {
 	OS       string
 }
 
+// Disk is what docker system df reports.
+type Disk struct {
+	Images     uint64
+	BuildCache uint64
+	Volumes    map[string]int64
+	Containers map[string]uint64
+}
+
+// SplitStamp separates the timestamp docker adds to a log line.
+func SplitStamp(line string) (time.Time, string) {
+	if i := strings.IndexByte(line, ' '); i > 19 {
+		if t, err := time.Parse(time.RFC3339Nano, line[:i]); err == nil {
+			return t, line[i+1:]
+		}
+	}
+	return time.Time{}, line
+}
+
 type PruneResult struct {
 	Count int
 	Space uint64

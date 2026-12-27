@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/Ferhatmedtahar/pip/internal/docker"
@@ -28,6 +29,9 @@ func (m *Model) sorted() []docker.Container {
 func (m *Model) netList() []docker.Network {
 	var own, builtIn []docker.Network
 	for _, n := range m.snap.Networks {
+		if m.query != "" && !m.match(n.Name) && !m.anyMatch(m.membersOf(n.Name)) {
+			continue
+		}
 		if n.BuiltIn() {
 			builtIn = append(builtIn, n)
 		} else {
@@ -72,13 +76,16 @@ func (m *Model) volRows() []volRow {
 			if mt.Type != "volume" && mt.Type != "bind" {
 				continue
 			}
+			used[mt.Name] = true
+			if !m.match(c.Label(), c.Image, mt.Name, mt.Source, mt.Dest) {
+				continue
+			}
 			c := c
 			rows = append(rows, volRow{&c, mt})
-			used[mt.Name] = true
 		}
 	}
 	for _, v := range m.snap.Volumes {
-		if !used[v.Name] {
+		if !used[v.Name] && m.match(v.Name, v.Mountpoint) {
 			rows = append(rows, volRow{nil, docker.Mount{Type: "volume", Name: v.Name, Source: v.Mountpoint}})
 		}
 	}
@@ -179,7 +186,12 @@ func (m *Model) drawNetMatrix(g *grid.Grid, x0, y0, w, h int) {
 			cols = append(cols, n)
 		}
 	}
-	cs := m.sorted()
+	var cs []docker.Container
+	for _, c := range m.sorted() {
+		if m.match(append([]string{c.Label(), c.Image, c.Name}, c.Networks...)...) {
+			cs = append(cs, c)
+		}
+	}
 	if len(cols) == 0 || len(cs) == 0 {
 		g.Text(x0, y0+1, "no container is on a network right now", st(cDim), 0)
 		return
@@ -543,7 +555,11 @@ func (m *Model) drawVolumes(g *grid.Grid) {
 		} else {
 			m.titled(g, x, y, w2, 3, "", cVol, border)
 			g.Text(x+2, y+1, r.mount.Name, grid.Style{Fg: cVol, Bg: cPanel, Bold: true}, w2-4)
-			g.Text(x+2, y+2, " volume ", grid.Style{Fg: cDim, Bg: cPanel}, w2-4)
+			label := " volume "
+			if s := m.volSize(r.mount.Name); s != "" {
+				label = " volume · " + s + " "
+			}
+			g.Text(x+2, y+2, label, grid.Style{Fg: cDim, Bg: cPanel}, w2-4)
 		}
 		x += w2
 		for xx := x; xx < x+a2-1; xx++ {
@@ -566,9 +582,13 @@ func (m *Model) drawVolumes(g *grid.Grid) {
 /* ---------- images ---------- */
 
 func (m *Model) drawImages(g *grid.Grid) {
-	imgs := m.snap.Images
+	imgs := m.images()
 	if len(imgs) == 0 {
-		g.Text(2, 3, "no images yet", st(cDim), 0)
+		msg := "no images yet"
+		if m.query != "" {
+			msg = "no image matches " + strconv.Quote(m.query)
+		}
+		g.Text(2, 3, msg, st(cDim), 0)
 		return
 	}
 	if m.imgSel >= len(imgs) {
@@ -576,18 +596,27 @@ func (m *Model) drawImages(g *grid.Grid) {
 	}
 	var total, dang uint64
 	nd := 0
-	for _, im := range imgs {
+	for _, im := range m.snap.Images {
 		total += im.Size
 		if im.Dangling() {
 			dang += im.Size
 			nd++
 		}
 	}
-	sum := fmt.Sprintf("%d images · %s", len(imgs), docker.FormatBytes(total))
+	sum := fmt.Sprintf("%d images · %s", len(m.snap.Images), docker.FormatBytes(total))
 	if nd > 0 {
 		sum += fmt.Sprintf(" · %d dangling (%s), press P to prune", nd, docker.FormatBytes(dang))
 	}
 	g.Text(2, 2, sum, st(cDim), g.W-4)
+	if m.disk.Volumes != nil {
+		var vols uint64
+		for _, s := range m.disk.Volumes {
+			if s > 0 {
+				vols += uint64(s)
+			}
+		}
+		g.Text(2, 3, fmt.Sprintf("on disk: image layers %s · volumes %s · build cache %s", docker.FormatBytes(m.disk.Images), docker.FormatBytes(vols), docker.FormatBytes(m.disk.BuildCache)), st(cFaint), g.W-4)
+	}
 	nameW := min(34, max(22, g.W-56))
 	cols := []int{3, 3 + nameW, 3 + nameW + 14, 3 + nameW + 24, 3 + nameW + 34}
 	for i, h := range []string{"image", "id", "size", "created", "used by"} {
@@ -646,4 +675,13 @@ func (m *Model) drawImages(g *grid.Grid) {
 		parts = append(parts, "not used by any container")
 	}
 	g.Text(x, y, strings.Join(parts, " · "), st(cDim), g.W-x-1)
+}
+
+func (m *Model) anyMatch(cs []docker.Container) bool {
+	for _, c := range cs {
+		if m.match(c.Label(), c.Image, c.Name) {
+			return true
+		}
+	}
+	return false
 }

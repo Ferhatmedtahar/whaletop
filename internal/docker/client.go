@@ -280,7 +280,7 @@ type cpuStats struct {
 }
 
 func (c *Client) Logs(ctx context.Context, id string, tail int) ([]string, error) {
-	q := url.Values{"stdout": {"1"}, "stderr": {"1"}, "tail": {fmt.Sprint(tail)}}
+	q := url.Values{"stdout": {"1"}, "stderr": {"1"}, "tail": {fmt.Sprint(tail)}, "timestamps": {"1"}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/containers/"+id+"/logs?"+q.Encode(), nil)
 	if err != nil {
 		return nil, err
@@ -349,13 +349,15 @@ func (c *Client) Do(ctx context.Context, action, id string) error {
 	return nil
 }
 
-// Events streams container and image events until ctx is done.
+// Events streams container and image events until ctx is done,
+// starting with the ones from the last 24 hours.
 func (c *Client) Events(ctx context.Context) <-chan Event {
-	out := make(chan Event, 32)
+	out := make(chan Event, 256)
 	go func() {
 		defer close(out)
+		since := time.Now().Add(-24 * time.Hour)
 		for ctx.Err() == nil {
-			_ = c.readEvents(ctx, out)
+			_ = c.readEvents(ctx, out, &since)
 			select {
 			case <-ctx.Done():
 			case <-time.After(2 * time.Second):
@@ -365,8 +367,9 @@ func (c *Client) Events(ctx context.Context) <-chan Event {
 	return out
 }
 
-func (c *Client) readEvents(ctx context.Context, out chan<- Event) error {
+func (c *Client) readEvents(ctx context.Context, out chan<- Event, since *time.Time) error {
 	q := c.filters(map[string][]string{"type": {"container", "image"}})
+	q.Set("since", fmt.Sprintf("%d.%09d", since.Unix(), since.Nanosecond()+1))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/events?"+q.Encode(), nil)
 	if err != nil {
 		return err
@@ -391,6 +394,7 @@ func (c *Client) readEvents(ctx context.Context, out chan<- Event) error {
 			return err
 		}
 		ev := Event{Type: e.Type, Action: e.Action, ID: e.Actor.ID, Attrs: e.Actor.Attributes, Time: time.Unix(0, e.TimeNano)}
+		*since = ev.Time
 		if ev.Attrs != nil {
 			ev.Name = ev.Attrs["name"]
 		}
@@ -601,4 +605,36 @@ func pruneResult(out map[string]json.RawMessage) PruneResult {
 		}
 	}
 	return r
+}
+
+// DiskUsage reads docker system df. It can take a few seconds on big setups.
+func (c *Client) DiskUsage(ctx context.Context) (Disk, error) {
+	var r struct {
+		LayersSize int64
+		Containers []struct {
+			ID     string `json:"Id"`
+			SizeRw int64
+		}
+		Volumes []struct {
+			Name      string
+			UsageData struct{ Size int64 }
+		}
+		BuildCache []struct{ Size int64 }
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := c.send(ctx, http.MethodGet, "/system/df", nil, &r); err != nil {
+		return Disk{}, err
+	}
+	d := Disk{Images: uint64(max(0, r.LayersSize)), Volumes: map[string]int64{}, Containers: map[string]uint64{}}
+	for _, ct := range r.Containers {
+		d.Containers[ct.ID] = uint64(max(0, ct.SizeRw))
+	}
+	for _, v := range r.Volumes {
+		d.Volumes[v.Name] = v.UsageData.Size
+	}
+	for _, b := range r.BuildCache {
+		d.BuildCache += uint64(max(0, b.Size))
+	}
+	return d, nil
 }

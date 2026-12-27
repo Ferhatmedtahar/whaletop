@@ -41,18 +41,22 @@ func (m *Model) Render() *grid.Grid {
 		m.drawSmall(g)
 	default:
 		m.drawHeader(g)
-		switch m.tab {
-		case 1:
+		switch {
+		case m.logView != "":
+			m.drawLogs(g)
+		case m.tab == 4:
+			m.drawHistory(g)
+		case m.tab == 1:
 			m.drawNetworks(g)
-		case 2:
+		case m.tab == 2:
 			m.drawVolumes(g)
-		case 3:
+		case m.tab == 3:
 			m.drawImages(g)
 		default:
 			m.drawShip(g)
 		}
 		m.drawFooter(g)
-		if m.tab != 0 && m.hover != nil && m.confirm == nil {
+		if m.tab != 0 && m.logView == "" && m.hover != nil && m.confirm == nil {
 			m.drawTip(g)
 		}
 	}
@@ -107,7 +111,7 @@ func (m *Model) drawHeader(g *grid.Grid) {
 	switch {
 	case g.W >= 120:
 		right = fmt.Sprintf("%d up  %d crashed  %d images  %d volumes  %d networks", up, down, len(m.snap.Images), len(m.snap.Volumes), len(m.snap.Networks))
-	case g.W >= x+24:
+	case g.W >= x+18:
 		right = fmt.Sprintf("%d up  %d crashed", up, down)
 	default:
 		return
@@ -286,18 +290,31 @@ func (m *Model) drawFooter(g *grid.Grid) {
 		m.regions = append(m.regions, region{"btn", "no", x0, y, x - 1, y})
 		return
 	}
+	x := 1
+	if m.typing || m.query != "" {
+		x = g.Text(1, y, "/"+m.query, grid.Style{Fg: cAmber, Bold: true}, 0)
+		if m.typing {
+			g.Put(x, y, '▏', st(cAmber))
+			g.Text(x+2, y, "type to filter · enter keep · esc clear", st(cDim), 0)
+			return
+		}
+		x += 3
+	}
 	if m.note != "" && m.last.Sub(m.noteAt).Seconds() < 6 {
 		col := []grid.Color{cGreen, cAmber, cRed}[m.noteCol]
-		g.Text(1, y, m.note, st(col), g.W-2)
+		g.Text(x, y, m.note, st(col), g.W-x-1)
 		return
 	}
 	keys := map[int][][2]string{
-		0: {{"↑↓", "select"}, {"enter", "details"}, {"r", "restart"}, {"s", "stop/start"}, {"del", "remove"}, {"l", "logs"}, {"x", "shell"}, {"tab", "next ship"}, {"P", "prune stopped"}, {"U D R", "project up/down/restart"}, {"c", "crew"}, {"q", "quit"}},
-		1: {{"↑↓", "pick network"}, {"1-4", "views"}, {"del", "remove"}, {"P", "prune unused"}, {"click", "a container for details"}, {"q", "quit"}},
-		2: {{"↑↓", "select"}, {"1-4", "views"}, {"del", "remove volume"}, {"P", "prune unused"}, {"q", "quit"}},
-		3: {{"↑↓", "select"}, {"1-4", "views"}, {"del", "remove image"}, {"P", "prune dangling"}, {"q", "quit"}},
+		0: {{"↑↓", "select"}, {"enter", "details"}, {"l", "logs"}, {"r", "restart"}, {"s", "stop/start"}, {"del", "remove"}, {"/", "search"}, {"x", "shell"}, {"tab", "next ship"}, {"P", "prune stopped"}, {"U D R", "project up/down/restart"}, {"c", "crew"}, {"q", "quit"}},
+		1: {{"↑↓", "pick network"}, {"/", "search"}, {"del", "remove"}, {"P", "prune unused"}, {"1-5", "views"}, {"q", "quit"}},
+		2: {{"↑↓", "select"}, {"/", "search"}, {"del", "remove volume"}, {"P", "prune unused"}, {"1-5", "views"}, {"q", "quit"}},
+		3: {{"↑↓", "select"}, {"/", "search"}, {"del", "remove image"}, {"P", "prune dangling"}, {"1-5", "views"}, {"q", "quit"}},
+		4: {{"↑↓", "scroll"}, {"/", "search"}, {"1-5", "views"}, {"q", "quit"}},
 	}[m.tab]
-	x := 1
+	if m.logView != "" {
+		keys = [][2]string{{"↑↓", "scroll"}, {"pgup pgdn", "page"}, {"f", "follow"}, {"/", "search"}, {"esc", "back"}}
+	}
 	for _, k := range keys {
 		if x+len([]rune(k[0]))+len(k[1])+3 > g.W {
 			break
@@ -498,7 +515,8 @@ func (m *Model) drawPanel(g *grid.Grid) {
 		if row >= y+h-2 {
 			break
 		}
-		g.Text(x+2, row, l, grid.Style{Fg: cFg, Bg: cPanel}, w-4)
+		_, l = docker.SplitStamp(l)
+		g.Text(x+2, row, l, grid.Style{Fg: logColor(l), Bg: cPanel}, w-4)
 		row++
 	}
 	btns := [][2]string{{"r", "restart"}, {"s", "stop"}, {"del", "remove"}, {"l", "logs"}, {"x", "shell"}, {"close", "close"}}

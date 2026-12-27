@@ -17,4 +17,5 @@ type Source interface {
 	Inspect(ctx context.Context, id string) (docker.Details, error)
 	Remove(ctx context.Context, kind, id string) error
 	Prune(ctx context.Context, kind string) (docker.PruneResult, error)
+	DiskUsage(ctx context.Context) (docker.Disk, error)
 }

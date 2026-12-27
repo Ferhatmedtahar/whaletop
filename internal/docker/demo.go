@@ -19,7 +19,7 @@ type Demo struct {
 	vols   []Volume
 	nets   []Network
 	events chan Event
-	logs   map[string][]string
+	logs   map[string][]stamped
 	docked map[string][]Container
 }
 
@@ -58,7 +58,7 @@ func vol(name, dest string) Mount {
 }
 
 func NewDemo() *Demo {
-	d := &Demo{start: time.Now(), events: make(chan Event, 32), logs: map[string][]string{}, docked: map[string][]Container{}}
+	d := &Demo{start: time.Now(), events: make(chan Event, 32), logs: map[string][]stamped{}, docked: map[string][]Container{}}
 	d.seed()
 	return d
 }
@@ -289,14 +289,52 @@ func (d *Demo) Stats(_ context.Context, id string) (Usage, error) {
 func (d *Demo) Logs(_ context.Context, id string, tail int) ([]string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	l := d.logs[id]
-	if c := d.find(id); c != nil && len(l) == 0 {
-		l = demoLines[c.Service]
+	c := d.find(id)
+	if c == nil {
+		return nil, fmt.Errorf("no such container %s", id)
 	}
-	if len(l) > tail {
-		l = l[len(l)-tail:]
+	src := demoLines[c.Service]
+	every := map[string]time.Duration{"web": 3 * time.Second, "api": 4 * time.Second}[c.Service]
+	if every == 0 {
+		every = 15 * time.Second
 	}
-	return append([]string(nil), l...), nil
+	var lines []stamped
+	now := time.Now()
+	for t, i := d.start.Add(-30*time.Minute), 0; t.Before(now) && len(src) > 0; t, i = t.Add(every), i+1 {
+		lines = append(lines, stamped{t, src[i%len(src)]})
+	}
+	lines = append(lines, d.logs[c.ID]...)
+	sort.SliceStable(lines, func(i, j int) bool { return lines[i].t.Before(lines[j].t) })
+	if len(lines) > tail {
+		lines = lines[len(lines)-tail:]
+	}
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = l.t.UTC().Format(time.RFC3339Nano) + " " + l.s
+	}
+	return out, nil
+}
+
+type stamped struct {
+	t time.Time
+	s string
+}
+
+func (d *Demo) DiskUsage(context.Context) (Disk, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	disk := Disk{BuildCache: 340 * mb, Volumes: map[string]int64{}, Containers: map[string]uint64{}}
+	for _, im := range d.images {
+		disk.Images += im.Size * 4 / 5
+	}
+	sizes := map[string]int64{"blog_content": 64, "blog_mysql": 212, "old_cache": 340, "shopfront_pgdata": 486, "shopfront_redisdata": 3}
+	for _, v := range d.vols {
+		disk.Volumes[v.Name] = sizes[v.Name] * mb
+	}
+	for _, c := range d.ctrs {
+		disk.Containers[c.ID] = uint64(2+len(c.Name)%5) * mb
+	}
+	return disk, nil
 }
 
 func (d *Demo) Do(_ context.Context, action, id string) error {
@@ -348,7 +386,9 @@ func (d *Demo) log(c *Container, lines ...string) {
 	if c.Service != "db" && len(lines) > 1 {
 		lines = lines[:1]
 	}
-	d.logs[c.ID] = append(d.logs[c.ID], lines...)
+	for _, l := range lines {
+		d.logs[c.ID] = append(d.logs[c.ID], stamped{time.Now(), l})
+	}
 }
 
 func (d *Demo) emit(e Event) {
@@ -360,6 +400,19 @@ func (d *Demo) emit(e Event) {
 }
 
 func (d *Demo) Events(ctx context.Context) <-chan Event {
+	ago := func(h float64) time.Time { return time.Now().Add(-time.Duration(h * float64(time.Hour))) }
+	for _, e := range []Event{
+		{Type: "image", Action: "pull", ID: "postgres:17", Name: "postgres:17", Time: ago(20)},
+		{Type: "container", Action: "oom", ID: "demo-db", Name: "shopfront-db-1", Time: ago(9.2)},
+		{Type: "container", Action: "die", ID: "demo-db", Name: "shopfront-db-1", Attrs: map[string]string{"exitCode": "137"}, Time: ago(9.2)},
+		{Type: "container", Action: "start", ID: "demo-db", Name: "shopfront-db-1", Time: ago(9.1)},
+		{Type: "container", Action: "health_status", ID: "demo-mysql", Name: "blog-mysql-1", Attrs: map[string]string{"detail": "unhealthy"}, Time: ago(5.5)},
+		{Type: "container", Action: "restart", ID: "demo-mysql", Name: "blog-mysql-1", Time: ago(5.4)},
+		{Type: "container", Action: "die", ID: "demo-cache", Name: "shopfront-cache-1", Attrs: map[string]string{"exitCode": "0"}, Time: ago(3)},
+		{Type: "container", Action: "start", ID: "demo-cache", Name: "shopfront-cache-1", Time: ago(2.9)},
+	} {
+		d.events <- e
+	}
 	go d.play(ctx)
 	return d.events
 }
