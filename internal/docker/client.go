@@ -32,7 +32,14 @@ type Client struct {
 func NewClient(project string) (*Client, error) {
 	host := os.Getenv("DOCKER_HOST")
 	if host == "" {
-		host = "unix://" + findSocket()
+		host = os.Getenv("CONTAINER_HOST")
+	}
+	if host == "" {
+		sock := findSocket()
+		host = "unix://" + sock
+		if strings.Contains(sock, "podman") {
+			os.Setenv("DOCKER_HOST", host)
+		}
 	}
 	u, err := url.Parse(host)
 	if err != nil {
@@ -67,12 +74,51 @@ func findSocket() string {
 		filepath.Join(home, ".docker", "run", "docker.sock"),
 		filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "docker.sock"),
 		filepath.Join(home, ".colima", "default", "docker.sock"),
+		filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "podman", "podman.sock"),
+		"/run/podman/podman.sock",
+		filepath.Join(home, ".local", "share", "containers", "podman", "machine", "podman.sock"),
 	} {
 		if _, err := os.Stat(p); err == nil {
 			return p
 		}
 	}
+	if m, _ := filepath.Glob(filepath.Join(home, ".local", "share", "containers", "podman", "machine", "*", "podman.sock")); len(m) > 0 {
+		return m[0]
+	}
 	return "/var/run/docker.sock"
+}
+
+// CLI is the command used for compose and exec: docker, or podman when only it is installed.
+func CLI() string {
+	if _, err := exec.LookPath("docker"); err != nil {
+		if _, err := exec.LookPath("podman"); err == nil {
+			return "podman"
+		}
+	}
+	return "docker"
+}
+
+func isHash(s string) bool {
+	s = strings.TrimPrefix(s, "sha256:")
+	if len(s) < 12 {
+		return false
+	}
+	for _, r := range s {
+		if !strings.ContainsRune("0123456789abcdef", r) {
+			return false
+		}
+	}
+	return true
+}
+
+// ShortImage drops the registry prefix Podman adds to Docker Hub images.
+func ShortImage(s string) string {
+	for _, p := range []string{"docker.io/library/", "docker.io/"} {
+		if strings.HasPrefix(s, p) {
+			return s[len(p):]
+		}
+	}
+	return s
 }
 
 func (c *Client) get(ctx context.Context, path string, q url.Values, out any) error {
@@ -163,6 +209,9 @@ func (c *Client) Snapshot(ctx context.Context) (Snapshot, error) {
 	}
 	if err := c.get(ctx, "/images/json", nil, &imgs); err == nil {
 		for _, i := range imgs {
+			for k, t := range i.RepoTags {
+				i.RepoTags[k] = ShortImage(t)
+			}
 			s.Images = append(s.Images, Image{ID: i.ID, Tags: i.RepoTags, Size: uint64(max(0, i.Size)), Created: time.Unix(i.Created, 0)})
 		}
 		sort.Slice(s.Images, func(i, j int) bool { return s.Images[i].Created.After(s.Images[j].Created) })
@@ -195,7 +244,7 @@ func (c *Client) Snapshot(ctx context.Context) (Snapshot, error) {
 func toContainer(r apiContainer) Container {
 	ct := Container{
 		ID:      r.ID,
-		Image:   r.Image,
+		Image:   ShortImage(r.Image),
 		ImageID: r.ImageID,
 		IPs:     map[string]string{},
 		Status:  r.Status,
@@ -398,6 +447,12 @@ func (c *Client) readEvents(ctx context.Context, out chan<- Event, since *time.T
 		if ev.Attrs != nil {
 			ev.Name = ev.Attrs["name"]
 		}
+		if ev.Type == "image" {
+			if ev.Name != "" && isHash(ev.ID) {
+				ev.ID = ev.Name
+			}
+			ev.ID = ShortImage(ev.ID)
+		}
 		if i := strings.Index(ev.Action, ": "); i > 0 {
 			if ev.Attrs == nil {
 				ev.Attrs = map[string]string{}
@@ -432,7 +487,7 @@ func (c *Client) Compose(ctx context.Context, p Project, action string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd := exec.CommandContext(ctx, CLI(), args...)
 	if p.Dir != "" {
 		if _, err := os.Stat(p.Dir); err == nil {
 			cmd.Dir = p.Dir
@@ -611,6 +666,7 @@ func pruneResult(out map[string]json.RawMessage) PruneResult {
 func (c *Client) DiskUsage(ctx context.Context) (Disk, error) {
 	var r struct {
 		LayersSize int64
+		Images     []struct{ Size, SharedSize int64 }
 		Containers []struct {
 			ID     string `json:"Id"`
 			SizeRw int64
@@ -627,6 +683,11 @@ func (c *Client) DiskUsage(ctx context.Context) (Disk, error) {
 		return Disk{}, err
 	}
 	d := Disk{Images: uint64(max(0, r.LayersSize)), Volumes: map[string]int64{}, Containers: map[string]uint64{}}
+	if r.LayersSize == 0 {
+		for _, im := range r.Images {
+			d.Images += uint64(max(0, im.Size-im.SharedSize))
+		}
+	}
 	for _, ct := range r.Containers {
 		d.Containers[ct.ID] = uint64(max(0, ct.SizeRw))
 	}

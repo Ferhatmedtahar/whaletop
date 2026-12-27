@@ -190,6 +190,23 @@ func (m *Model) drawLogs(g *grid.Grid) {
 
 /* ---------- history ---------- */
 
+// trackStop notes stops asked for by someone. Docker sends kill before die,
+// Podman sends stop or restart before die; a restart right after a start is
+// Docker reporting one that already finished.
+func (m *Model) trackStop(e docker.Event, t time.Time) {
+	switch e.Action {
+	case "kill", "stop":
+		m.stopping[e.ID] = true
+	case "restart":
+		if t.Sub(m.lastStart[e.ID]) > time.Second/2 {
+			m.stopping[e.ID] = true
+		}
+	case "start":
+		m.lastStart[e.ID] = t
+		delete(m.stopping, e.ID)
+	}
+}
+
 type hist struct {
 	t          time.Time
 	icon       rune
@@ -204,6 +221,9 @@ func (m *Model) record(e docker.Event) {
 	h := hist{t: e.Time}
 	if h.t.IsZero() {
 		h.t = time.Now()
+	}
+	if e.Type == "container" {
+		m.trackStop(e, h.t)
 	}
 	h.who = e.Name
 	if c, ok := m.find(e.ID); ok {
@@ -229,7 +249,7 @@ func (m *Model) record(e docker.Event) {
 		switch e.Action {
 		case "die":
 			code, _ := strconv.Atoi(e.Attrs["exitCode"])
-			if code != 0 && code != 143 {
+			if code != 0 && code != 143 && !m.stopping[e.ID] {
 				h.icon, h.col, h.text, h.crash = '✖', cRed, fmt.Sprintf("crashed (exit %d)", code), true
 			} else {
 				h.icon, h.col, h.text = '■', cDim, "stopped"

@@ -74,7 +74,7 @@ func (m *Model) countsIn(project string) (up, down int) {
 		case docker.Running, docker.Unhealthy, docker.Restarting:
 			up++
 		case docker.Crashed:
-			if !m.manual[c.ID] {
+			if !m.manual[c.ID] && !m.stopping[c.ID] {
 				down++
 			}
 		}
@@ -244,7 +244,7 @@ func (m *Model) drawList(g *grid.Grid, top, rows int) {
 			g.Fill(0, y, g.W-1, y, bg)
 		}
 		state := c.State
-		if state == docker.Crashed && m.manual[c.ID] {
+		if state == docker.Crashed && (m.manual[c.ID] || m.stopping[c.ID]) {
 			state = docker.Stopped
 		}
 		s := grid.Style{Fg: stateColor(state), Bg: bg}

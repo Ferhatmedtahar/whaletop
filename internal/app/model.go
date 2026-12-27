@@ -44,20 +44,22 @@ type Model struct {
 	sinceSn time.Duration
 	sinceSt time.Duration
 
-	sel     int
-	focused bool
-	hover   *region
-	mouse   [2]int
-	panel   string
-	logs    []string
-	confirm *pending
-	note    string
-	noteCol uint8
-	noteAt  time.Time
-	active  time.Time
-	manual  map[string]bool
-	colors  map[string]int
-	regions []region
+	sel       int
+	focused   bool
+	hover     *region
+	mouse     [2]int
+	panel     string
+	logs      []string
+	confirm   *pending
+	note      string
+	noteCol   uint8
+	noteAt    time.Time
+	active    time.Time
+	manual    map[string]bool
+	stopping  map[string]bool
+	lastStart map[string]time.Time
+	colors    map[string]int
+	regions   []region
 
 	cur      string
 	order    []string
@@ -134,12 +136,14 @@ func New(ctx context.Context, src Source, opts Options) *Model {
 	sc.SetCharacter(opts.Crew)
 	return &Model{
 		src: src, opts: opts, ctx: ctx,
-		usage:  map[string]docker.Usage{},
-		scene:  sc,
-		active: time.Now(),
-		manual: map[string]bool{},
-		colors: map[string]int{},
-		last:   time.Now(),
+		usage:     map[string]docker.Usage{},
+		scene:     sc,
+		active:    time.Now(),
+		manual:    map[string]bool{},
+		stopping:  map[string]bool{},
+		lastStart: map[string]time.Time{},
+		colors:    map[string]int{},
+		last:      time.Now(),
 
 		details:  map[string]docker.Details{},
 		started:  time.Now(),
@@ -215,8 +219,9 @@ func (m *Model) fetchLogs(id string) tea.Cmd {
 }
 
 func (m *Model) run(action string, c docker.Container) tea.Cmd {
-	if action == "stop" {
+	if action == "stop" || action == "restart" {
 		m.manual[c.ID] = true
+		m.stopping[c.ID] = true
 	}
 	return func() tea.Msg {
 		return doneMsg{action, c.Label(), m.src.Do(m.ctx, action, c.ID)}
@@ -393,7 +398,7 @@ func (m *Model) onEvent(e docker.Event) {
 		}
 	case "die":
 		code, _ := strconv.Atoi(e.Attrs["exitCode"])
-		if code == 0 || code == 143 || m.manual[e.ID] {
+		if code == 0 || code == 143 || m.manual[e.ID] || m.stopping[e.ID] {
 			m.say("■ "+name+" stopped", 1)
 			return
 		}
@@ -576,7 +581,7 @@ func (m *Model) action(k string, c docker.Container) tea.Cmd {
 			m.say(c.Label()+" isn't running", 1)
 			return nil
 		}
-		cmd := exec.Command("docker", "exec", "-it", c.Name, "sh")
+		cmd := exec.Command(docker.CLI(), "exec", "-it", c.Name, "sh")
 		return tea.ExecProcess(cmd, func(err error) tea.Msg { return execMsg{err} })
 	}
 	return nil
@@ -658,7 +663,7 @@ func (m *Model) sceneInput() scene.Input {
 			netColor = scene.ColorFor(c.Networks[0], true)
 		}
 		state := c.State
-		if state == docker.Crashed && m.manual[c.ID] {
+		if state == docker.Crashed && (m.manual[c.ID] || m.stopping[c.ID]) {
 			state = docker.Stopped
 		}
 		in.Boxes = append(in.Boxes, scene.Box{ID: c.ID, Color: m.colorOf(c), Net: netColor, State: state})
@@ -773,10 +778,11 @@ func (m *Model) askProject(action string) {
 }
 
 func (m *Model) compose(p docker.Project, action string) tea.Cmd {
-	if action == "down" {
+	if action == "down" || action == "restart" {
 		for _, c := range m.snap.Containers {
 			if c.Project == p.Name {
 				m.manual[c.ID] = true
+				m.stopping[c.ID] = true
 			}
 		}
 	}
@@ -873,6 +879,7 @@ func (m *Model) pick(id string) {
 func (m *Model) remove(kind, id, name string) tea.Cmd {
 	if kind == "container" {
 		m.manual[id] = true
+		m.stopping[id] = true
 		if m.panel == id {
 			m.panel = ""
 		}

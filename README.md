@@ -162,11 +162,22 @@ Notifications are off unless you turn them on with `notify = true` or `--notify`
 ## Requirements
 
 - A terminal with 24-bit color. Most modern ones have it: iTerm2, WezTerm, kitty, Alacritty, Ghostty, Windows Terminal, GNOME Terminal and Konsole.
-- Access to the Docker Engine. Whaletop finds the socket the same way the docker CLI does: `DOCKER_HOST` first, then `/var/run/docker.sock`, Docker Desktop's `~/.docker/run/docker.sock`, rootless Docker and Colima.
-- The `docker` CLI with the Compose plugin, only for the shell key and the project actions.
+- Access to the Docker Engine or Podman. Whaletop checks `DOCKER_HOST` and `CONTAINER_HOST` first, then `/var/run/docker.sock`, Docker Desktop's `~/.docker/run/docker.sock`, rootless Docker, Colima and Podman's sockets.
+- The `docker` CLI with the Compose plugin, or `podman` with a compose provider, only for the shell key and the project actions.
 - `notify-send` on Linux, only if you turn on notifications.
 
 If Whaletop says it can't reach Docker, check that `docker ps` works for your user.
+
+### Podman
+
+Turn on Podman's API socket once, then run whaletop as usual:
+
+```sh
+systemctl --user enable --now podman.socket
+whaletop
+```
+
+On macOS, `podman machine start` is enough. Compose actions need `podman compose` to work on your machine, which uses `docker-compose` or `podman-compose` under the hood.
 
 ## How it works
 
@@ -222,7 +233,6 @@ Releases are built by GoReleaser when a tag like `v0.1.0` is pushed.
 
 ## Ideas for later
 
-- Podman support
 - A Homebrew tap
 - Show Compose health checks on the containers
 - Live CPU and memory graphs over time
